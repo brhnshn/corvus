@@ -1,6 +1,7 @@
 using Corvus.Api.Data;
 using Corvus.Api.Models;
 using Corvus.Api.Services;
+using Corvus.Api.Services.Uptime;
 
 namespace Corvus.Api.Endpoints;
 
@@ -41,6 +42,16 @@ public static class ServicesEndpoints
                 return Results.BadRequest(new GenericApiResponse(false, "Uptime sağlık takibi aktif olmayan servisler durum sayfasına eklenemez."));
             }
 
+            // Uptime denetimi yapılacaksa hedef URL ve HTTP metodu kayıttan önce doğrulanır
+            if (request.IsUptimeEnabled ?? true)
+            {
+                string? checkError = ServiceCheckConfigValidator.Validate(request.CheckType ?? "http", request.Url, request.HealthCheckUrl, request.HttpMethod);
+                if (checkError != null)
+                {
+                    return Results.BadRequest(new GenericApiResponse(false, checkError));
+                }
+            }
+
             var effectiveSystemId = request.SystemId;
             if (string.IsNullOrWhiteSpace(effectiveSystemId) && httpContext.Request.Headers.TryGetValue("X-System-Id", out var headerVal))
             {
@@ -62,6 +73,20 @@ public static class ServicesEndpoints
             if (targetPublic && !targetUptime)
             {
                 return Results.BadRequest(new GenericApiResponse(false, "Uptime sağlık takibi aktif olmayan servisler durum sayfasına eklenemez."));
+            }
+
+            // UpdateAsync url/health_check_url'i istekteki değerle yazar; tür ve metot boşsa mevcut değer korunur
+            if (targetUptime)
+            {
+                string? checkError = ServiceCheckConfigValidator.Validate(
+                    request.CheckType ?? existing.CheckType,
+                    request.Url,
+                    request.HealthCheckUrl,
+                    request.HttpMethod ?? existing.HttpMethod);
+                if (checkError != null)
+                {
+                    return Results.BadRequest(new GenericApiResponse(false, checkError));
+                }
             }
 
             var updated = await repo.UpdateAsync(id, request);

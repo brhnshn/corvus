@@ -17,6 +17,8 @@ public sealed class LoginRateLimiter : ILoginRateLimiter
 {
     private record FailedAttemptInfo(int Count, DateTime FirstAttemptAt, DateTime? LockoutUntil);
     private readonly ConcurrentDictionary<string, FailedAttemptInfo> FailedAttempts = new();
+    private static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(30);
+    private long _lastSweepTicks;
 
     public bool IsRateLimited(string ipOrKey)
     {
@@ -62,8 +64,9 @@ public sealed class LoginRateLimiter : ILoginRateLimiter
                 return new FailedAttemptInfo(newCount, existing.FirstAttemptAt, lockout);
             });
 
-        // Bellek sızıntısını önlemek için bayat girdileri temizle
-        if (FailedAttempts.Count > 200)
+        // Bellek sızıntısını önlemek için bayat girdileri temizle. Tarama en fazla SweepInterval'da bir yapılır;
+        // aksi halde çok sayıda farklı anahtar (ör. değişen kullanıcı adları) her hatalı denemeyi O(n) taramaya çevirir.
+        if (FailedAttempts.Count > 200 && TryBeginSweep(now))
         {
             foreach (var kvp in FailedAttempts)
             {
@@ -73,6 +76,17 @@ public sealed class LoginRateLimiter : ILoginRateLimiter
                 }
             }
         }
+    }
+
+    private bool TryBeginSweep(DateTime now)
+    {
+        long last = Interlocked.Read(ref _lastSweepTicks);
+        if (now.Ticks - last < SweepInterval.Ticks)
+        {
+            return false;
+        }
+
+        return Interlocked.CompareExchange(ref _lastSweepTicks, now.Ticks, last) == last;
     }
 
     public void Reset(string ipOrKey)

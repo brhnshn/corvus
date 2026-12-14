@@ -35,7 +35,9 @@ corvus/
 │   │   └── Services/
 │   │       ├── SystemMetricCollector.cs # /proc dosya sistemi üzerinden CPU, RAM, Disk, Ağ ve Yük Ortalaması
 │   │       ├── AgentDockerClient.cs     # Docker Engine soket istemcisi, konteyner keşfi ve RPC
-│   │       └── AgentTunnelClient.cs     # Üstel geri çekilme ve jitter destekli giden TLS/WSS tünel istemcisi
+│   │       ├── AgentTunnelClient.cs     # Üstel geri çekilme ve jitter destekli giden TLS/WSS tünel istemcisi
+│   │       ├── TunnelMessageReader.cs   # Parçalı WebSocket mesajlarını birleştirme (Hub ile aynı 1 MiB sınırı)
+│   │       └── ProcessOutputReader.cs   # `docker compose` için stdout/stderr'i eşzamanlı okuma ve süre aşımı
 │   │
 │   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 9 Native AOT
 │   │   ├── Program.cs             # Uygulama girişi, DI ve Minimal API orkestrasyonu
@@ -118,7 +120,8 @@ corvus/
 │   │   │   ├── SsrfGuard.cs                  # Link-local, Cloud Metadata (169.254.169.254) ve DNS Rebinding engelleyici
 │   │   │   ├── StatusCodeMatcher.cs          # HTTP durum kodu aralık eşleştirici
 │   │   │   ├── NativeMemoryTrimmer.cs        # Platform korumalı libc malloc_trim bellek iadesi
-│   │   │   └── HttpBodyValidator.cs          # Sıfır bellek tahsisli gövde arama ve ReDoS zaman aşımı koruması
+│   │   │   ├── HttpBodyValidator.cs          # Sıfır bellek tahsisli gövde arama ve ReDoS zaman aşımı koruması
+│   │   │   └── ProcessOutputReader.cs        # stdout/stderr eşzamanlı okuma ve süre aşımı (`docker compose` boru kilitlenmesini önler)
 │   │   └── Services/                # Çekirdek alan iş mantığı
 │   │       ├── Deployments/                  # Konteyner dağıtım yürütme ve eşzamanlılık yönetimi
 │   │       │   ├── DeploymentEngine.cs       # Çift hatlı tamponlamalı dağıtım orkestratörü (pull -> recreate -> healthcheck -> live)
@@ -138,6 +141,7 @@ corvus/
 │   │       ├── NotificationService.cs        # Çok kanallı alarm dağıtıcı (Discord, Telegram, SMTP, Slack, Ntfy, Webhook)
 │   │       ├── EventBroadcaster.cs           # Bounded Channel SSE gerçek zamanlı olay yayıncısı
 │   │       ├── AuthService*.cs               # Zero-Trust SSO, 600k PBKDF2 hashleme (Auth/PasswordHasher.cs), kalıcı oturum yönetimi ve RBAC
+│   │       ├── Auth/ForwardedHeadersTrust.cs # X-Forwarded-* için güvenilir ters vekiller (loopback + özel ağlar, CORVUS_KNOWN_PROXIES)
 │   │       ├── CorvusAuthFilter.cs           # Minimal API EndpointFilter kimlik doğrulama ve RBAC yetkilendirme katmanı (viewer/operator/admin)
 │   │       ├── SystemAuthService.cs          # Kriptografik güvenli düğüm token üreteci ve sabit zamanlı doğrulayıcı
 │   │       ├── SystemTunnelManager.cs        # Aktif WebSocket tünelleri havuzu, correlation tabanlı RPC yönlendirici ve ikili PTY köprüsü
@@ -590,6 +594,7 @@ Corvus v1.6.0, tüm REST API üzerinde en az yetki (least privilege) prensibini 
 | **`viewer`** | Salt okunur yetki: Kontrol paneli, metrikler, konteynerler, servisler, uptime durumu ve logları salt okunur izleme. | ❌ Engellendi (`403 Forbidden`) |
 
 - **Güvenlik Koruması (`CorvusAuthFilter`):** Veri değiştiren tüm HTTP metodları (`POST`, `PUT`, `PATCH`, `DELETE`) merkezi filtre tarafından denetlenir. `viewer` rolüne sahip hesaplardan gelen istekler anında `403 Forbidden` ile sonlandırılır.
+- **Güvenilir Ters Vekiller (`ForwardedHeadersTrust`):** `X-Forwarded-For` / `X-Forwarded-Proto` yalnızca doğrudan bağlanan eş loopback veya özel ağdaysa (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) uygulanır. Böylece Docker ağındaki Caddy, Nginx, Traefik gibi vekiller ek ayarsız çalışır; doğrudan bağlanan bir istemci ise IP'sini taklit ederek giriş ve deploy webhook hız sınırlarını atlatamaz. `CORVUS_KNOWN_PROXIES` (virgülle ayrılmış IP ve/veya CIDR) özel ağ varsayılanının yerine geçer; loopback her zaman güvenilirdir. SSO kimlik başlıkları (`CORVUS_TRUST_PROXY_HEADERS=true`) yalnızca doğrudan bağlanan eşin kendisi loopback ise veya `CORVUS_TRUSTED_PROXIES` listesindeyse kabul edilir; `X-Forwarded-For` adresine asla bakılmaz. `anonymous` adı kimlik doğrulama kapalı mod için ayrılmıştır ve kayıt edilemez.
 - **Çoklu Sistem Kimlik Doğrulaması (`SystemAuthService`):** Uç ajanlar `crv_node_live_...` ön ekiyle başlayan 32 baytlık kriptografik tokenler kullanır. Tokenler veritabanına SHA-256 ile hashlenerek yazılır ve zamanlama saldırılarına karşı `CryptographicOperations.FixedTimeEquals` sabit zamanlı karşılaştırma yöntemiyle doğrulanır.
 
 ---

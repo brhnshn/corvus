@@ -8,7 +8,9 @@ public partial class AuthService
 {
     public async Task<string> GetUserRoleAsync(string username)
     {
-        if (!_authEnabled || string.Equals(username, "anonymous", StringComparison.OrdinalIgnoreCase))
+        // Kimlik doğrulama kapalıyken herkes admin'dir. "anonymous" adı yalnızca bu modda üretilir;
+        // auth açıkken bu ada ayrıcalık tanınmaz (aynı adla kayıt olan veya SSO başlığı gönderen hesap admin olamaz).
+        if (!_authEnabled)
         {
             return "admin";
         }
@@ -114,6 +116,11 @@ public partial class AuthService
         if (cleanUser.Length < 3)
         {
             return (false, "Kullanıcı adı en az 3 karakter olmalıdır.");
+        }
+
+        if (IsReservedUsername(cleanUser))
+        {
+            return (false, ReservedUsernameMessage);
         }
 
         if (string.IsNullOrWhiteSpace(password) || password.Length < PasswordHasher.MinPasswordLength)

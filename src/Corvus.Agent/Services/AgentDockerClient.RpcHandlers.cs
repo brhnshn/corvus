@@ -9,6 +9,8 @@ namespace Corvus.Agent.Services;
 // Hub'dan gelen Compose ve systemd RPC eylemlerinin uç sistemde işlenmesi
 public partial class AgentDockerClient
 {
+    private static readonly TimeSpan ComposeUpTimeout = TimeSpan.FromMinutes(10);
+
     private async Task<DockerRpcResponse> HandleComposeRpcActionAsync(string action, DockerRpcRequest request, CancellationToken ct)
     {
         string projectName = (request.ProjectName ?? "").Trim();
@@ -78,12 +80,16 @@ public partial class AgentDockerClient
                     return new DockerRpcResponse(Success: false, Message: "Failed to start docker compose process.");
                 }
 
-                string stdOut = await proc.StandardOutput.ReadToEndAsync(ct);
-                string stdErr = await proc.StandardError.ReadToEndAsync(ct);
-                await proc.WaitForExitAsync(ct);
+                // stdout ve stderr eşzamanlı okunur (sıralı okuma boru tamponu dolunca kilitlenir); takılan süreç süre aşımında öldürülür
+                var result = await ProcessOutputReader.ReadToEndAsync(proc, ComposeUpTimeout, ct);
+
+                string output = string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut : $"{result.StdOut}\n{result.StdErr}".Trim();
+                if (result.TimedOut)
+                {
+                    return new DockerRpcResponse(Success: false, Message: $"compose up timed out after {ComposeUpTimeout.TotalMinutes:0} minutes and was terminated.\n{output}".Trim());
+                }
 
                 bool success = proc.ExitCode == 0;
-                string output = string.IsNullOrWhiteSpace(stdErr) ? stdOut : $"{stdOut}\n{stdErr}".Trim();
                 return new DockerRpcResponse(Success: success, Message: output);
             }
             catch (Exception ex)

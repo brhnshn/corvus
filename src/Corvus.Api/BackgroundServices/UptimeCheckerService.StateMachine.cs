@@ -60,8 +60,18 @@ public partial class UptimeCheckerService
 
             await Parallel.ForEachAsync(servicesToCheck, parallelOptions, async (s, ct) =>
             {
-                var res = await CheckSingleServiceAsync(s, ct);
-                checkResults.Add(res);
+                // Tek bir servisin beklenmeyen hatası Parallel.ForEachAsync'i iptal edip diğer servislerin
+                // sonuçlarını da kaybettirmesin: hata o servise yalıtılır, bu turda atlanır
+                try
+                {
+                    var res = await CheckSingleServiceAsync(s, ct);
+                    checkResults.Add(res);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Uptime denetimi başarısız oldu, servis bu turda atlandı: {ServiceId}",
+                        SecuritySanitizer.SanitizeLog(s.Id));
+                }
             });
 
             foreach (var (s, check, sslHolder) in checkResults)

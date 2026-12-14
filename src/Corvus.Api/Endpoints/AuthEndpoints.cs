@@ -21,7 +21,7 @@ public static class AuthEndpoints
             }
 
             // Zero-Trust SSO / Reverse Proxy Header Kontrolü (Güvenilir IP & Doğrulama Kontrolü)
-            string? proxyUser = auth.CheckProxyAuthHeader(context.Request.Headers, context.Connection.RemoteIpAddress);
+            string? proxyUser = auth.CheckProxyAuthHeader(context.Request.Headers, ForwardedHeadersTrust.GetPeerAddress(context));
             if (!string.IsNullOrEmpty(proxyUser))
             {
                 string proxyRole = await auth.GetUserRoleAsync(proxyUser);

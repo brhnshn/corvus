@@ -3,6 +3,26 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Format [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına dayanır ve bu proje [Semantik Versiyonlama](https://semver.org/lang/tr/) kurallarını benimser.
 
+## [1.6.25] - 2026-12-14 — Yönlendirme Başlığı Güveni, Ayrılmış Kullanıcı Adı ve Uptime İzolasyonu
+
+### Güvenlik (Security)
+- **Ayrılmış `anonymous` Kullanıcı Adı**: Kimlik doğrulama açıkken `anonymous` adlı bir hesap, kayıtlı rolü ne olursa olsun `admin` yetkisi alıyordu. `anonymous` artık ayrılmış bir addır: kayıt ve yönetici tarafından kullanıcı oluşturma bu adı (büyük/küçük harf ve baştaki/sondaki boşluklardan bağımsız) reddeder; rol kısayolu yalnızca kimlik doğrulama kapalıyken geçerlidir. Bu adla var olan hesaplar kendi kayıtlı rolünü alır.
+- **Yönlendirme Başlıkları Yalnızca Güvenilir Vekillerden**: `X-Forwarded-For` ve `X-Forwarded-Proto` her eşten kabul ediliyordu; doğrudan bağlanan bir istemci IP'sini taklit ederek giriş, kayıt ve deploy webhook hız sınırı anahtarlarını değiştirebiliyordu. Artık yalnızca loopback ve özel ağlardan (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) uygulanır; Docker ağındaki ters vekiller (Caddy, Nginx, Traefik) değişiklik gerektirmeden çalışmaya devam eder. **Yeni isteğe bağlı değişken `CORVUS_KNOWN_PROXIES`** (virgülle ayrılmış IP ve/veya CIDR listesi) özel ağ varsayılanının yerini alır; loopback her zaman güvenilirdir. Geçersiz girdiler açılışta loglanıp yok sayılır, güvenilir listeler asla boş bırakılmaz; yani yazım hatası tüm eşlere güvenmeye dönüşmez. Ters vekiliniz Corvus'a genel (public) bir adresten ulaşıyorsa ya da tüm istemciler Docker ağ geçidi adresi olarak görünüyorsa (rootless Docker, Docker Desktop) bu değişkeni ayarlayın; aksi halde hız sınırındaki ve denetim kayıtlarındaki istemci IP'si vekilin adresi olur.
+- **SSO Başlık Güveni Doğrudan Bağlanan Eşe Bakar (davranış değişikliği)**: `CORVUS_TRUST_PROXY_HEADERS=true` iken SSO kimlik başlıkları (`Remote-User`, `Tailscale-User-Login`, `Cf-Access-Authenticated-User-Email`, `X-Forwarded-User`) artık yalnızca doğrudan bağlanan eş, yani vekilin kendisi, loopback ise ya da `CORVUS_TRUSTED_PROXIES` listesindeyse kabul edilir. Bu karar için `X-Forwarded-For` adresi artık kullanılmaz; sahte bir loopback yönlendirme adresinin yeterli olduğu açık kapatıldı. `CORVUS_TRUSTED_PROXIES` içine son kullanıcı IP'leri yazdıysanız, onun yerine vekilin IP'sini yazın.
+
+### Düzeltilenler (Fixed)
+- **Tek Hatalı Uptime Yapılandırması Tüm Turu Durduruyordu**: Geçersiz yöntemli veya ayrıştırılamayan URL'li tek bir HTTP izleyici, kontrolün `try` bloğundan önce hata fırlatıyordu; sonuçlar paralel toplu işlem bittikten sonra kaydedildiği için o turda hiçbir servise sonuç yazılmıyordu. İstek oluşturma artık korunuyor: servis yapılandırma hatasıyla `down` raporlanır, her servis toplu işlem içinde ayrıca izole edilir ve diğerlerinin sonuçları kaydedilir. Uptime açıkken `POST`/`PUT /api/services` geçersiz HTTP yöntemi veya ayrıştırılamayan HTTP kontrol URL'si için artık `400` döner.
+- **Compose Deploy Boru Kilitlenmesi**: `POST /api/compose/{project}/deploy` ve ajanın `compose.up` işlemi stderr'den önce stdout'u sonuna kadar okuyordu; stderr'e yazılan büyük `docker compose` çıktısı deploy'u sonsuza dek kilitleyebiliyordu. İki akış artık eşzamanlı okunuyor; 10 dakikadan uzun süren deploy süreç ağacıyla birlikte sonlandırılıp başarısız raporlanıyor.
+- **Parçalı Ajan Mesajları Tüneli Düşürüyordu**: Uç ajan her WebSocket çerçevesini ayrı çözüyor ve `EndOfMessage` bilgisine bakmıyordu; 64 KB'ı aşan her hub mesajı ayrıştırılamayıp ajanın yeniden bağlanmasına yol açıyordu. Mesajlar artık hub ile aynı 1 MiB sınırına kadar birleştiriliyor; 1 MiB'ı aşan ajan yanıtı (örneğin çok büyük bir log kuyruğu) düğümün tünelini kapatmak yerine hata yanıtıyla değiştiriliyor.
+- **Yeniden Bağlanmada Düğüm Durumu `degraded` Oluyordu**: Ajan yeniden bağlandığında, kapanmakta olan eski tünel yenisi `online` olarak kaydolduktan sonra yine `degraded` yazıyordu. Durum artık yalnızca yerine geçen bir tünel bağlı değilse yazılır.
+- **Yanlış Dead Man's Snitch Uyarıları**: Push izleyiciler 25 sn'de bir yenilenen önbelleğe göre değerlendiriliyordu; son tarihe yakın gelen bir ping ya da silinen bir izleyici yine de `down` uyarısı tetikleyebiliyordu. Süresi geçmiş görünen izleyici artık işlem yapılmadan önce veritabanından yeniden okunuyor; silinmiş izleyiciler atlanıyor.
+
+### Performans (Performance)
+- **Giriş Hız Sınırlayıcı Temizliği**: Hız sınırlayıcının eski kayıt temizliği, 200'den fazla anahtar biriktiğinde her başarısız girişte çalışıyordu; kullanıcı adını değiştirmek her başarısızlığı O(n) yapıyordu. Temizlik artık en fazla 30 saniyede bir çalışır.
+
+### Testler (Tests)
+- `ForwardedHeadersTrustTests`, `UptimeCheckIsolationTests`, `UptimeBatchIsolationTests`, `ProcessOutputReaderTests`, `AgentTunnelMessageReaderTests`, `AgentTunnelStatusTests` ve `PushMonitorStaleCacheTests` ile `AuthServiceTests` içine ayrılmış kullanıcı adı senaryoları eklendi. Toplam: 475 backend testi.
+
 ## [1.6.24] - 2026-11-28 — Trivy CI ve Güvenlik Sertleştirmesi
 
 ### Güvenlik (Security)

@@ -140,28 +140,50 @@ public partial class UptimeCheckerService
         var pushMonitors = _cachedPushMonitors;
         foreach (var pm in pushMonitors)
         {
-            if (!string.IsNullOrEmpty(pm.LastSeenAt) && 
-                DateTime.TryParse(pm.LastSeenAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var lastSeen))
+            if (IsPushMonitorOverdue(pm, DateTime.UtcNow))
             {
-                var allowedTime = TimeSpan.FromMinutes(pm.ExpectedIntervalMinutes + pm.GracePeriodMinutes);
-                if (DateTime.UtcNow - lastSeen.ToUniversalTime() > allowedTime && pm.Status != "down")
+                using var scope = _services.CreateScope();
+                var pushRepo = scope.ServiceProvider.GetRequiredService<IPushMonitorRepository>();
+                var notifService = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
+                // Önbellek 25 sn'ye kadar bayat olabilir: son anda gelen sinyal veya silinmiş monitör için
+                // yanlış "down" alarmı üretmemek adına karar öncesi satır yeniden okunur
+                var fresh = await pushRepo.GetByIdAsync(pm.Id);
+                if (fresh == null)
                 {
-                    using var scope = _services.CreateScope();
-                    var pushRepo = scope.ServiceProvider.GetRequiredService<IPushMonitorRepository>();
-                    var notifService = scope.ServiceProvider.GetRequiredService<INotificationService>();
-
-                    await pushRepo.UpdateStatusAsync(pm.Id, "down");
-                    pm.Status = "down";
-                    _ = notifService.DispatchServiceAlertAsync(
-                        $"Dead Man's Snitch: {pm.Name}",
-                        $"Token: {SecuritySanitizer.MaskToken(pm.Token)}",
-                        isDown: true,
-                        $"Periyot süresi aşıldı! Son sinyal: {pm.LastSeenAt}",
-                        stoppingToken);
-
-                    _eventBroadcaster.Broadcast("snitch_status_changed", $"{{\"id\":\"{pm.Id}\",\"status\":\"down\"}}");
+                    continue;
                 }
+
+                pm.LastSeenAt = fresh.LastSeenAt;
+                pm.Status = fresh.Status;
+                if (!IsPushMonitorOverdue(pm, DateTime.UtcNow))
+                {
+                    continue;
+                }
+
+                await pushRepo.UpdateStatusAsync(pm.Id, "down");
+                pm.Status = "down";
+                _ = notifService.DispatchServiceAlertAsync(
+                    $"Dead Man's Snitch: {pm.Name}",
+                    $"Token: {SecuritySanitizer.MaskToken(pm.Token)}",
+                    isDown: true,
+                    $"Periyot süresi aşıldı! Son sinyal: {pm.LastSeenAt}",
+                    stoppingToken);
+
+                _eventBroadcaster.Broadcast("snitch_status_changed", $"{{\"id\":\"{pm.Id}\",\"status\":\"down\"}}");
             }
         }
+    }
+
+    private static bool IsPushMonitorOverdue(PushMonitor pm, DateTime nowUtc)
+    {
+        if (pm.Status == "down" || string.IsNullOrEmpty(pm.LastSeenAt) ||
+            !DateTime.TryParse(pm.LastSeenAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var lastSeen))
+        {
+            return false;
+        }
+
+        var allowedTime = TimeSpan.FromMinutes(pm.ExpectedIntervalMinutes + pm.GracePeriodMinutes);
+        return nowUtc - lastSeen.ToUniversalTime() > allowedTime;
     }
 }

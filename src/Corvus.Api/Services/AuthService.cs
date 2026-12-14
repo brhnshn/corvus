@@ -112,6 +112,11 @@ public partial class AuthService : IAuthService
             return (false, "Kullanıcı adı en az 3 karakter olmalıdır.");
         }
 
+        if (IsReservedUsername(cleanUser))
+        {
+            return (false, ReservedUsernameMessage);
+        }
+
         if (string.IsNullOrWhiteSpace(password) || password.Length < PasswordHasher.MinPasswordLength)
         {
             return (false, $"Şifre en az {PasswordHasher.MinPasswordLength} karakter olmalıdır.");
@@ -181,6 +186,12 @@ public partial class AuthService : IAuthService
 
         return (false, null);
     }
+
+    // "anonymous", kimlik doğrulama kapalıyken kullanılan sanal kimliktir; gerçek bir hesaba verilemez
+    private const string ReservedUsernameMessage = "Bu kullanıcı adı sistem tarafından ayrılmıştır.";
+
+    private static bool IsReservedUsername(string username) =>
+        string.Equals(username, "anonymous", StringComparison.OrdinalIgnoreCase);
 
     private bool VerifyDefaultPassword(string password)
     {

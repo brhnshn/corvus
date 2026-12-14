@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.25] - 2026-12-14 — Forwarded Header Trust, Reserved Username & Uptime Isolation
+
+### Security
+- **Reserved `anonymous` Username**: With authentication enabled, an account named `anonymous` was granted the `admin` role regardless of its stored role. `anonymous` is now reserved: registration and admin user creation reject it (any case, surrounding whitespace ignored), and the role shortcut applies only when authentication is disabled. Existing accounts with that name get their stored role.
+- **Forwarded Headers Only From Trusted Proxies**: `X-Forwarded-For` and `X-Forwarded-Proto` were honored from any peer, so a directly connected client could spoof its IP to rotate login, registration and deploy-webhook rate-limit keys. They are now applied only from loopback and private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), so reverse proxies on the Docker network (Caddy, Nginx, Traefik) keep working unchanged. **New optional variable `CORVUS_KNOWN_PROXIES`** (comma-separated IPs and/or CIDRs) replaces the private-network default; loopback is always trusted. Invalid entries are logged at startup and ignored, and the trusted lists are never left empty, so a typo cannot fall back to trusting every peer. Set it if your reverse proxy reaches Corvus from a public address, or if every client shows up as the Docker gateway address (rootless Docker, Docker Desktop); otherwise client IPs in rate limiting and audit logs show the proxy's address.
+- **SSO Header Trust Uses the Direct Peer (behavior change)**: With `CORVUS_TRUST_PROXY_HEADERS=true`, the SSO identity headers (`Remote-User`, `Tailscale-User-Login`, `Cf-Access-Authenticated-User-Email`, `X-Forwarded-User`) are now accepted only when the directly connected peer, meaning the proxy itself, is loopback or listed in `CORVUS_TRUSTED_PROXIES`. The `X-Forwarded-For` address is no longer used for this decision, which closes a spoof where a forged loopback forwarded address was enough. If you listed end-user IPs in `CORVUS_TRUSTED_PROXIES`, list the proxy's IP instead.
+
+### Fixed
+- **One Bad Uptime Config Aborting the Whole Round**: A single HTTP monitor with an invalid method or unparseable URL threw before the check's `try`, and because results are saved only after the parallel batch finishes, no service got a result that round. Request construction is now guarded, so the service is reported `down` with a configuration error; each service is also isolated inside the batch, and the others are still recorded. `POST`/`PUT /api/services` now return `400` for an invalid HTTP method or an unparseable HTTP check URL when uptime is enabled.
+- **Compose Deploy Pipe Deadlock**: `POST /api/compose/{project}/deploy` and the agent's `compose.up` read stdout to the end before stderr, so large `docker compose` output on stderr could hang the deploy forever. Both streams are now read concurrently, and a deploy running longer than 10 minutes is killed (with its process tree) and reported as failed.
+- **Fragmented Agent Messages Dropping the Tunnel**: The edge agent decoded each WebSocket frame on its own and ignored `EndOfMessage`, so any hub message above 64 KB failed to parse and made the agent reconnect. Messages are now reassembled up to the same 1 MiB limit as the hub, and an agent response over 1 MiB (for example a very large log tail) is replaced with an error response instead of getting the node's tunnel closed.
+- **Node Status Flipping to `degraded` on Reconnect**: When an agent reconnected, the closing old tunnel still wrote `degraded` after the new one had registered as `online`. The status is now written only if no replacement tunnel is connected.
+- **False Dead Man's Snitch Alerts**: Push monitors were judged against a push-monitor cache refreshed every 25 s, so a ping that arrived, or a monitor deleted, shortly before the deadline could still trigger a `down` alert. An overdue monitor is now re-read from the database before acting; deleted monitors are skipped.
+
+### Performance
+- **Login Rate Limiter Sweep**: The stale-entry sweep of the rate limiter ran on every failed login once it held more than 200 keys, so varying the username made each failure O(n). It now runs at most once every 30 s.
+
+### Tests
+- Added `ForwardedHeadersTrustTests`, `UptimeCheckIsolationTests`, `UptimeBatchIsolationTests`, `ProcessOutputReaderTests`, `AgentTunnelMessageReaderTests`, `AgentTunnelStatusTests` and `PushMonitorStaleCacheTests`, plus reserved-username cases in `AuthServiceTests`. Total: 475 backend tests.
+
 ## [1.6.24] - 2026-11-28 — Trivy CI & Security Hardening
 
 ### Security

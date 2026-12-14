@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/RAM_Usage-%3C30_MB-success" alt="RAM <30MB" />
   <img src="https://img.shields.io/badge/Container-ghcr.io%2Fbrhnshn%2Fcorvus-24292e?logo=github" alt="GHCR Image" />
   <img src="https://img.shields.io/badge/Database-SQLite_+_PostgreSQL_+_Dapper.AOT-003B57?logo=sqlite" alt="Database" />
-  <img src="https://img.shields.io/badge/Tests-503_Passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-561_Passing-brightgreen" alt="Tests" />
   <a href="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml"><img src="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/badge/CodeRabbit-Reviewed-ff5722?logo=coderabbit" alt="CodeRabbit" /></a>
   <img src="https://img.shields.io/badge/i18n-English_%7C_T%C3%BCrk%C3%A7e-blue" alt="i18n" />
@@ -302,7 +302,8 @@ Corvus is built from the ground up to challenge the misconception that modern en
 - **🛡️ Hardened Authentication, Zero-Trust SSO & DoS Protection:**
   - **600k Iteration PBKDF2 (OWASP 2023) & Cryptographic Salting:** 16-byte cryptographic random salt with PBKDF2-HMAC-SHA256 password hashing; automatic transparent rehash migration for legacy and low-iteration accounts; 8-character minimum password policy.
   - **Brute-Force & CPU DoS Mitigation:** In-memory rate limiting blocks client IP/username after 5 failed attempts in 1 minute with a 1-minute temporary lockout (`HTTP 429`).
-  - **Hardened Reverse Proxy Headers:** Spoofing prevention for SSO headers (`Tailscale`, `Cloudflare Access`, `Remote-User`, `X-Forwarded-User`) via opt-in `CORVUS_TRUST_PROXY_HEADERS` and trusted IP verification.
+  - **Hardened Reverse Proxy Headers:** Spoofing prevention for SSO headers (`Tailscale`, `Cloudflare Access`, `Remote-User`, `X-Forwarded-User`) via opt-in `CORVUS_TRUST_PROXY_HEADERS`; they are accepted only when the directly connected proxy is loopback or listed in `CORVUS_TRUSTED_PROXIES`.
+  - **Trusted Forwarding Proxies:** `X-Forwarded-For` / `X-Forwarded-Proto` are honored only from loopback and private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), so a reverse proxy on the Docker network works out of the box while direct clients cannot spoof their IP to bypass rate limiting. Set `CORVUS_KNOWN_PROXIES` (comma-separated IPs/CIDRs, e.g. `CORVUS_KNOWN_PROXIES=172.18.0.0/16`) to replace the private-network default; loopback is always trusted.
   - **Strict CORS Policy:** Credentialed cross-origin requests restricted to explicitly defined `CORVUS_ALLOWED_ORIGINS` or local development.
   - **Modernized Auth Screen:** Reveal/hide password toggle, full password manager (`autoComplete`) support, and Docker `.env` initial login switch.
 - **📱 Responsive Mobile & Tablet First Command Center:**
@@ -432,9 +433,9 @@ labels:
    cd ../Corvus.Api
    dotnet run
    ```
-3. **Running Automated Tests (441 Total):**
+3. **Running Automated Tests (561 Total):**
    ```bash
-   # Backend Tests (417 passing xUnit tests)
+   # Backend Tests (475 passing xUnit tests)
    dotnet test tests/Corvus.Api.Tests
 
    # Frontend Tests (86 passing Vitest tests)

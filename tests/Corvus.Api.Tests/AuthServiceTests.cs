@@ -593,4 +593,77 @@ public class AuthServiceTests
         Assert.Equal("superadmin", httpContext.Items["Corvus_User"]);
         Assert.Equal("admin", httpContext.Items["Corvus_Role"]);
     }
+
+    // "anonymous" yalnızca auth kapalıyken kullanılan sanal kimliktir; auth açıkken bu adı taşıyan hesap admin sayılmamalı
+    [Fact]
+    public async Task GetUserRoleAsync_DoesNotGrantAdmin_ToAccountNamedAnonymous_WhenAuthEnabled()
+    {
+        var userRepo = new FakeUserRepository();
+        await userRepo.CreateAsync(new User { Id = "u-admin", Username = "owner", PasswordHash = PasswordHasher.Hash("ownerPass1"), Role = "admin", CreatedAt = "2026-01-01T00:00:00Z" });
+        await userRepo.CreateAsync(new User { Id = "u-anon", Username = "anonymous", PasswordHash = PasswordHasher.Hash("anonPass1"), Role = "viewer", CreatedAt = "2026-01-01T00:00:00Z" });
+        var authService = CreateService(userRepo: userRepo);
+
+        string role = await authService.GetUserRoleAsync("Anonymous");
+
+        Assert.Equal("viewer", role);
+    }
+
+    [Fact]
+    public async Task CorvusAuthFilter_Blocks_AdminEndpoint_For_Session_Of_Account_Named_Anonymous()
+    {
+        var userRepo = new FakeUserRepository();
+        await userRepo.CreateAsync(new User { Id = "u-admin", Username = "owner", PasswordHash = PasswordHasher.Hash("ownerPass1"), Role = "admin", CreatedAt = "2026-01-01T00:00:00Z" });
+        await userRepo.CreateAsync(new User { Id = "u-anon", Username = "anonymous", PasswordHash = PasswordHasher.Hash("anonPass1"), Role = "viewer", CreatedAt = "2026-01-01T00:00:00Z" });
+        var authService = CreateService(userRepo: userRepo);
+        var filter = new CorvusAuthFilter(authService);
+        string token = authService.GenerateSessionToken("anonymous");
+
+        var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        httpContext.Request.Headers["Cookie"] = $"corvus_session={token}";
+        httpContext.SetEndpoint(new Microsoft.AspNetCore.Http.Endpoint(
+            _ => Task.CompletedTask,
+            new Microsoft.AspNetCore.Http.EndpointMetadataCollection(new RequireAdminAttribute()),
+            "AdminRequiredEndpoint"));
+
+        bool nextCalled = false;
+        await filter.InvokeAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext.Create(httpContext), _ =>
+        {
+            nextCalled = true;
+            return ValueTask.FromResult<object?>("success");
+        });
+
+        Assert.False(nextCalled);
+        Assert.Equal("viewer", httpContext.Items["Corvus_Role"]);
+    }
+
+    [Theory]
+    [InlineData("anonymous")]
+    [InlineData("Anonymous")]
+    [InlineData("  ANONYMOUS ")]
+    public async Task RegisterAsync_Rejects_Reserved_Anonymous_Username(string username)
+    {
+        var userRepo = new FakeUserRepository();
+        await userRepo.CreateAsync(new User { Id = "u-admin", Username = "owner", PasswordHash = PasswordHasher.Hash("ownerPass1"), Role = "admin", CreatedAt = "2026-01-01T00:00:00Z" });
+        var authService = CreateService(userRepo: userRepo);
+        await authService.SetRegistrationEnabledAsync(true);
+
+        var (success, error) = await authService.RegisterAsync(username, "strongPass123");
+
+        Assert.False(success);
+        Assert.NotNull(error);
+        Assert.Null(await userRepo.GetByUsernameAsync("anonymous"));
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_Rejects_Reserved_Anonymous_Username()
+    {
+        var userRepo = new FakeUserRepository();
+        var authService = CreateService(userRepo: userRepo);
+
+        var (success, error) = await authService.CreateUserAsync("Anonymous", "strongPass123", "viewer");
+
+        Assert.False(success);
+        Assert.NotNull(error);
+        Assert.Null(await userRepo.GetByUsernameAsync("anonymous"));
+    }
 }

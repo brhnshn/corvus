@@ -138,14 +138,25 @@ public static class AgentTunnelEndpoints
                 tunnelManager.UnregisterTunnel(systemId, webSocket);
                 logger.LogInformation("Agent tunnel kapandı: {SystemId}", systemId);
 
-                // Son görülme saatini koru, ancak durumu degraded/offline'a bırak
-                try
-                {
-                    await systemRepo.UpdateStatusAsync(systemId, "degraded", DateTime.UtcNow.ToString("o"));
-                }
-                catch { }
+                await MarkClosedIfNotReplacedAsync(systemId, tunnelManager, systemRepo);
             }
         });
+    }
+
+    // Son görülme saatini koru, ancak durumu degraded'a bırak. Ajan yeniden bağlandıysa eski bağlantının
+    // kapanışı yeni tünelin yazdığı "online" durumunu ezmemeli (yarı açık eski soket yeni kayıtla değiştirildiğinde)
+    public static async Task MarkClosedIfNotReplacedAsync(string systemId, ISystemTunnelManager tunnelManager, ISystemRepository systemRepo)
+    {
+        if (tunnelManager.IsConnected(systemId))
+        {
+            return;
+        }
+
+        try
+        {
+            await systemRepo.UpdateStatusAsync(systemId, "degraded", DateTime.UtcNow.ToString("o"));
+        }
+        catch { }
     }
 
     private static void ProcessTextMessage(

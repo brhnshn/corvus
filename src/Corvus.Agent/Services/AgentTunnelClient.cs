@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
 using Corvus.Agent.Models;
 
@@ -156,35 +155,34 @@ public class AgentTunnelClient : IAgentTunnelClient
     private async Task RunReceiveLoopAsync(ClientWebSocket ws, CancellationToken ct)
     {
         var buffer = new byte[64 * 1024];
+        using var assembly = new MemoryStream();
 
         while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
         {
             try
             {
-                var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
-                if (result.MessageType == WebSocketMessageType.Close)
+                // 64 KB'tan büyük mesajlar birden çok parça halinde gelir; EndOfMessage'a kadar birleştirilir
+                var received = await TunnelMessageReader.ReceiveAsync(ws, buffer, assembly, ct);
+                if (received.Status == TunnelReceiveStatus.Closed)
                 {
                     break;
                 }
 
-                if (result.MessageType == WebSocketMessageType.Text)
+                if (received.Status == TunnelReceiveStatus.TooBig)
                 {
-                    string json = Encoding.UTF8.GetString(buffer, 0, result.Count);
-                    var msg = JsonSerializer.Deserialize(json, AgentJsonSerializerContext.Default.AgentTunnelMessage);
+                    Console.WriteLine($"[Corvus Agent] Hub mesajı {TunnelMessageReader.MaxMessageBytes / 1024} KB sınırını aştı, tünel kapatılıyor.");
+                    try { await ws.CloseAsync(WebSocketCloseStatus.MessageTooBig, "Message too large", CancellationToken.None); } catch { }
+                    break;
+                }
+
+                if (received.Status == TunnelReceiveStatus.Text && received.Text != null)
+                {
+                    var msg = JsonSerializer.Deserialize(received.Text, AgentJsonSerializerContext.Default.AgentTunnelMessage);
 
                     if (msg?.Type == "docker_req" && msg.DockerReq != null && !string.IsNullOrWhiteSpace(msg.CorrelationId))
                     {
                         var resp = await _dockerClient.ExecuteRpcActionAsync(msg.DockerReq, ct);
-
-                        var resMsg = new AgentTunnelMessage(
-                            Type: "docker_res",
-                            CorrelationId: msg.CorrelationId,
-                            Telemetry: null,
-                            DockerReq: null,
-                            DockerRes: resp
-                        );
-
-                        byte[] resBytes = JsonSerializer.SerializeToUtf8Bytes(resMsg, AgentJsonSerializerContext.Default.AgentTunnelMessage);
+                        byte[] resBytes = SerializeRpcResponse(msg.CorrelationId, resp);
                         await _sendLock.WaitAsync(ct);
                         try
                         {
@@ -210,5 +208,25 @@ public class AgentTunnelClient : IAgentTunnelClient
                 break;
             }
         }
+    }
+
+    // Hub 1 MiB'tan büyük mesajda tüneli kapatır; çok büyük yanıt (ör. uzun log) yerine hata yanıtı gönderilir
+    public static byte[] SerializeRpcResponse(string correlationId, DockerRpcResponse response)
+    {
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(
+            new AgentTunnelMessage(Type: "docker_res", CorrelationId: correlationId, Telemetry: null, DockerReq: null, DockerRes: response),
+            AgentJsonSerializerContext.Default.AgentTunnelMessage);
+
+        if (bytes.Length <= TunnelMessageReader.MaxMessageBytes)
+        {
+            return bytes;
+        }
+
+        var tooLarge = new DockerRpcResponse(
+            Success: false,
+            Message: $"Response too large for the agent tunnel ({bytes.Length / 1024} KB > {TunnelMessageReader.MaxMessageBytes / 1024} KB). Request fewer log lines.");
+        return JsonSerializer.SerializeToUtf8Bytes(
+            new AgentTunnelMessage(Type: "docker_res", CorrelationId: correlationId, Telemetry: null, DockerReq: null, DockerRes: tooLarge),
+            AgentJsonSerializerContext.Default.AgentTunnelMessage);
     }
 }

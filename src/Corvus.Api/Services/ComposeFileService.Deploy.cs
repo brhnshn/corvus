@@ -6,6 +6,9 @@ namespace Corvus.Api.Services;
 // Compose stack yeniden dağıtımı ve güvenli compose dosya yolu çözümleme
 public partial class ComposeFileService
 {
+    // İmaj çekme dahil compose up için üst sınır; aşılırsa süreç ağacı sonlandırılır
+    private static readonly TimeSpan DeployTimeout = TimeSpan.FromMinutes(10);
+
     public async Task<ComposeDeployResult> DeployComposeAsync(string projectName, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(projectName))
@@ -64,13 +67,26 @@ public partial class ComposeFileService
 
             using (proc)
             {
-                string stdOut = await proc.StandardOutput.ReadToEndAsync(cancellationToken);
-                string stdErr = await proc.StandardError.ReadToEndAsync(cancellationToken);
-                await proc.WaitForExitAsync(cancellationToken);
+                // stdout ve stderr eşzamanlı okunur (sıralı okuma boru tamponu dolunca kilitlenir); takılan süreç süre aşımında öldürülür
+                var output = await Corvus.Api.Utils.ProcessOutputReader.ReadToEndAsync(proc, DeployTimeout, cancellationToken);
+                string stdOut = output.StdOut;
+                string stdErr = output.StdErr;
 
                 string fullOutput = string.IsNullOrWhiteSpace(stdErr)
                     ? stdOut
                     : (string.IsNullOrWhiteSpace(stdOut) ? stdErr : $"{stdOut}\n{stdErr}").Trim();
+
+                if (output.TimedOut)
+                {
+                    string timeoutMessage = $"Docker Compose işlemi {DeployTimeout.TotalMinutes:0} dakika içinde tamamlanmadı ve sonlandırıldı.";
+                    return new ComposeDeployResult
+                    {
+                        Success = false,
+                        Output = fullOutput,
+                        ExitCode = -1,
+                        Error = string.IsNullOrWhiteSpace(fullOutput) ? timeoutMessage : $"{timeoutMessage}\n{fullOutput}"
+                    };
+                }
 
                 bool success = proc.ExitCode == 0;
                 if (success)

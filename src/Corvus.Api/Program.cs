@@ -22,12 +22,14 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // HTTP Client & Bağımlılık Enjeksiyonu
 builder.Services.AddHttpClient();
 
-// Ters Proxy (Docker, Nginx, Traefik, Cloudflare vb.) baslik destegi
+// Ters Proxy (Docker, Nginx, Traefik, Cloudflare vb.) baslik destegi.
+// X-Forwarded-* yalnizca loopback + ozel aglardan (veya CORVUS_KNOWN_PROXIES listesinden) gelen eslerden kabul edilir;
+// aksi halde internetten gelen istemci sahte X-Forwarded-For ile IP tabanli giris hiz sinirini atlatabilir.
+string? knownProxiesEnv = Environment.GetEnvironmentVariable(Corvus.Api.Services.Auth.ForwardedHeadersTrust.EnvVar);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
+    Corvus.Api.Services.Auth.ForwardedHeadersTrust.Apply(options, knownProxiesEnv);
 });
 builder.Services.AddHttpClient("NotificationClient")
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -131,6 +133,21 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+var invalidProxyEntries = Corvus.Api.Services.Auth.ForwardedHeadersTrust.Apply(new ForwardedHeadersOptions(), knownProxiesEnv);
+if (invalidProxyEntries.Count > 0)
+{
+    app.Logger.LogWarning("{EnvVar} içindeki geçersiz girdiler yok sayıldı: {Entries}",
+        Corvus.Api.Services.Auth.ForwardedHeadersTrust.EnvVar,
+        Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(string.Join(", ", invalidProxyEntries)));
+}
+
+// Gerçek TCP eşini X-Forwarded-For uygulanmadan önce sakla (SSO başlık güveni bu adrese göre verilir)
+app.Use((context, next) =>
+{
+    context.Items[Corvus.Api.Services.Auth.ForwardedHeadersTrust.PeerIpItemKey] = context.Connection.RemoteIpAddress;
+    return next(context);
+});
 app.UseForwardedHeaders();
 
 // Veritabanı otomatik migration çalıştırma

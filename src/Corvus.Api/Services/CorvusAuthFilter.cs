@@ -51,7 +51,8 @@ public class CorvusAuthFilter : IEndpointFilter
         string? username = null;
 
         // 1. Zero-Trust SSO / Reverse Proxy Header Kontrolü (Güvenilir IP & Doğrulama Kontrolü)
-        string? proxyUser = _auth.CheckProxyAuthHeader(httpContext.Request.Headers, httpContext.Connection.RemoteIpAddress);
+        // Güven, X-Forwarded-For ile değişebilen istemci IP'sine değil doğrudan bağlanan eşe (ters vekile) göre verilir
+        string? proxyUser = _auth.CheckProxyAuthHeader(httpContext.Request.Headers, Corvus.Api.Services.Auth.ForwardedHeadersTrust.GetPeerAddress(httpContext));
         if (!string.IsNullOrEmpty(proxyUser))
         {
             username = proxyUser;

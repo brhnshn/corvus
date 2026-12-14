@@ -298,7 +298,8 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
 - **🛡️ Sertleştirilmiş Kimlik Doğrulama, Zero-Trust SSO & DoS Koruması:**
   - **600k İterasyonlu PBKDF2 (OWASP 2023) & Tuzlama:** 16-byte kriptografik rastgele tuz ve PBKDF2-HMAC-SHA256 parola hashleme; eski ve düşük iterasyonlu parolalar için şeffaf otomatik rehash desteği; en az 8 karakterlik parola politikası.
   - **Brute-Force & CPU DoS Koruması:** 1 dakika içinde 5 başarısız denemede otomatik 1 dakikalık IP/kullanıcı bazlı geçici kilitleme (`HTTP 429`).
-  - **Ters Vekil (Reverse Proxy) Güvenliği:** `CORVUS_TRUST_PROXY_HEADERS` opt-in ve IP whitelist doğrulamasıyla sahte başlık (`Remote-User`, `Tailscale`, `Cloudflare Access`, `X-Forwarded-User`) spoofing engellemesi.
+  - **Ters Vekil (Reverse Proxy) Güvenliği:** `CORVUS_TRUST_PROXY_HEADERS` opt-in ve IP whitelist doğrulamasıyla sahte başlık (`Remote-User`, `Tailscale`, `Cloudflare Access`, `X-Forwarded-User`) spoofing engellemesi; başlıklar yalnızca doğrudan bağlanan vekil loopback ise veya `CORVUS_TRUSTED_PROXIES` listesindeyse kabul edilir.
+  - **Güvenilir Ters Vekiller:** `X-Forwarded-For` / `X-Forwarded-Proto` yalnızca loopback ve özel ağlardan (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) kabul edilir; Docker ağındaki ters vekil ek ayarsız çalışır, doğrudan bağlanan istemci IP'sini taklit ederek hız sınırını atlatamaz. Özel ağ varsayılanının yerine geçmesi için `CORVUS_KNOWN_PROXIES` (virgülle ayrılmış IP/CIDR, örn. `CORVUS_KNOWN_PROXIES=172.18.0.0/16`) tanımlanabilir; loopback her zaman güvenilirdir.
   - **Sertleştirilmiş CORS:** Kimlik bilgisi içeren istekler yalnızca tanımlı `CORVUS_ALLOWED_ORIGINS` veya yerel geliştirme ortamına izin verir.
   - **Modern Giriş Arayüzü:** Şifre göster/gizle ikonu, şifre yöneticisi (`autoComplete`) uyumu ve Docker `.env` hesabı alternatifi.
 - **📱 Mobil ve Tablet Uyumlu Komuta Merkezi:**
@@ -429,9 +430,9 @@ labels:
    cd ../Corvus.Api
    dotnet run
    ```
-3. **Otomatik Testleri Çalıştırma (Toplam 441 Test):**
+3. **Otomatik Testleri Çalıştırma (Toplam 561 Test):**
    ```bash
-   # Backend Testleri (417 başarılı xUnit testi)
+   # Backend Testleri (475 başarılı xUnit testi)
    dotnet test tests/Corvus.Api.Tests
 
    # Frontend Testleri (86 başarılı Vitest testi)

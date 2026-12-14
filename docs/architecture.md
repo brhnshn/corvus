@@ -35,7 +35,9 @@ corvus/
 │   │   └── Services/
 │   │       ├── SystemMetricCollector.cs # CPU, RAM, Disk, Net I/O and LoadAvg via /proc filesystem
 │   │       ├── AgentDockerClient.cs     # Docker Engine socket client, container discovery & RPC
-│   │       └── AgentTunnelClient.cs     # Outbound TLS/WSS tunnel client with exponential backoff & jitter
+│   │       ├── AgentTunnelClient.cs     # Outbound TLS/WSS tunnel client with exponential backoff & jitter
+│   │       ├── TunnelMessageReader.cs   # Fragmented WebSocket message reassembly (1 MiB cap, same as the Hub)
+│   │       └── ProcessOutputReader.cs   # Concurrent stdout/stderr draining with timeout for `docker compose`
 │   │
 │   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 9 Native AOT
 │   │   ├── Program.cs             # Application entry point, DI, and Minimal API mapping
@@ -118,7 +120,8 @@ corvus/
 │   │   │   ├── SsrfGuard.cs                  # Link-local, Cloud Metadata (169.254.169.254), and DNS Rebinding guard
 │   │   │   ├── StatusCodeMatcher.cs          # HTTP status code pattern matcher (ranges and discrete codes)
 │   │   │   ├── NativeMemoryTrimmer.cs        # Platform-guarded libc malloc_trim native memory reclamation
-│   │   │   └── HttpBodyValidator.cs          # Zero-allocation 64 KB bounded stream content validator with ReDoS timeout
+│   │   │   ├── HttpBodyValidator.cs          # Zero-allocation 64 KB bounded stream content validator with ReDoS timeout
+│   │   │   └── ProcessOutputReader.cs        # Concurrent stdout/stderr draining with timeout (prevents pipe deadlock on `docker compose`)
 │   │   └── Services/                # Core domain business logic
 │   │       ├── Deployments/                  # Container deployment execution & concurrency management
 │   │       │   ├── DeploymentEngine.cs       # Dual-path streaming deployment orchestrator (pull -> recreate -> healthcheck -> live)
@@ -138,6 +141,7 @@ corvus/
 │   │       ├── NotificationService.cs        # Multi-channel alert dispatcher (Discord, Telegram, SMTP Email, Slack, Ntfy, Webhook, crash alerts)
 │   │       ├── EventBroadcaster.cs           # Bounded Channel SSE real-time event publisher
 │   │       ├── AuthService*.cs               # Zero-Trust SSO, 600k PBKDF2 hashing (Auth/PasswordHasher.cs), persistent SQLite session store & RBAC
+│   │       ├── Auth/ForwardedHeadersTrust.cs # Trusted forwarding proxies for X-Forwarded-* (loopback + private networks, CORVUS_KNOWN_PROXIES)
 │   │       ├── CorvusAuthFilter.cs           # Minimal API EndpointFilter authentication & RBAC authorization layer (viewer/operator/admin)
 │   │       ├── SystemAuthService.cs          # Cryptographically secure node token generator & constant-time validator
 │   │       ├── SystemTunnelManager.cs        # Active WebSocket agent tunnel pool, correlation RPC router, and binary PTY bridge
@@ -620,6 +624,7 @@ Corvus v1.6.0 implements multi-tier Role-Based Access Control enforcing least pr
 | **`viewer`** | Read-only access: View dashboard, metrics, containers, services, uptime status, and read-only logs. | ❌ Blocked (`403 Forbidden`) |
 
 - **Security Enforcement (`CorvusAuthFilter`):** Mutating HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`) are automatically intercepted. Requests authenticated with `viewer` role accounts are terminated immediately with a `403 Forbidden` response.
+- **Trusted Forwarding Proxies (`ForwardedHeadersTrust`):** `X-Forwarded-For` / `X-Forwarded-Proto` are applied only when the directly connected peer is loopback or on a private network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), so reverse proxies on the Docker network (Caddy, Nginx, Traefik) work without configuration while a client connecting directly cannot spoof its IP to evade the login and deploy-webhook rate limits. `CORVUS_KNOWN_PROXIES` (comma-separated IPs and/or CIDRs) replaces the private-network default; loopback is always trusted. SSO identity headers (`CORVUS_TRUST_PROXY_HEADERS=true`) are accepted only when that directly connected peer itself is loopback or listed in `CORVUS_TRUSTED_PROXIES`, never based on the `X-Forwarded-For` address. The name `anonymous` is reserved for auth-disabled mode and cannot be registered.
 - **Multi-Node Authentication (`SystemAuthService`):** Edge nodes authenticate using cryptographically generated 32-byte tokens prefixed with `crv_node_live_...`. Tokens are hashed with SHA-256 before database insertion and validated using constant-time `CryptographicOperations.FixedTimeEquals` to thwart timing attacks.
 
 ---

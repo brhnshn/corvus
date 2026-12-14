@@ -35,8 +35,21 @@ public static class HttpProtocolChecker
         async Task<(bool Ok, string? Error)> TrySendHttpAsync()
         {
             sw.Restart();
-            var method = new HttpMethod(string.IsNullOrWhiteSpace(service.HttpMethod) ? "GET" : service.HttpMethod.Trim().ToUpperInvariant());
-            using var request = new HttpRequestMessage(method, internalCheckUrl);
+
+            // Geçersiz metot (FormatException) veya ayrıştırılamayan URL (UriFormatException) istisna fırlatıp
+            // tüm uptime turunu düşürmek yerine bu servis için "down" sonucu olarak raporlanır
+            HttpRequestMessage createdRequest;
+            try
+            {
+                var method = new HttpMethod(string.IsNullOrWhiteSpace(service.HttpMethod) ? "GET" : service.HttpMethod.Trim().ToUpperInvariant());
+                createdRequest = new HttpRequestMessage(method, internalCheckUrl);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Geçersiz HTTP denetim yapılandırması: {ex.Message}");
+            }
+
+            using var request = createdRequest;
             try
             {
                 request.Headers.Host = new Uri(normalizedUrl).Authority;
