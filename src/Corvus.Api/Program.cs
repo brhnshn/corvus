@@ -7,10 +7,17 @@ using Microsoft.AspNetCore.HttpOverrides;
 
 [module: Dapper.DapperAot]
 
-var builder = WebApplication.CreateSlimBuilder(args);
-
 // Port ayarı (CORVUS_PORT veya varsayılan 8090)
 string port = Environment.GetEnvironmentVariable("CORVUS_PORT") ?? "8090";
+
+// Docker HEALTHCHECK modu: sunucuyu başlatmadan çalışan örneği yoklar ve çıkar
+if (Corvus.Api.Utils.HealthProbe.IsRequested(args))
+{
+    Environment.Exit(await Corvus.Api.Utils.HealthProbe.RunAsync(port));
+}
+
+var builder = WebApplication.CreateSlimBuilder(args);
+
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 // JSON AOT Source Generator yapılandırması

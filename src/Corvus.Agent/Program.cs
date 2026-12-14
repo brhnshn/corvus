@@ -6,6 +6,13 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        // Docker HEALTHCHECK modu: son telemetri kalp atışını kontrol edip çıkar
+        if (AgentHealth.IsRequested(args))
+        {
+            Environment.Exit(AgentHealth.Check());
+            return;
+        }
+
         Console.WriteLine("========================================");
         Console.WriteLine(" Corvus Agent — Edge Host Telemetry Node");
         Console.WriteLine("========================================");

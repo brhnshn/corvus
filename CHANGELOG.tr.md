@@ -3,6 +3,21 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Format [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına dayanır ve bu proje [Semantik Versiyonlama](https://semver.org/lang/tr/) kurallarını benimser.
 
+## [1.6.26] - 2026-12-14 — Trivy Kapısı, Yamalı Taban İmajlar ve Konteyner Sağlık Denetimi
+
+### Güvenlik (Security)
+- **Docker İmajlarında Debian Taban Paketleri Yamalandı**: İki imaj da (`Dockerfile`, `Dockerfile.agent`) artık `mcr.microsoft.com/dotnet/runtime-deps:9.0` üzerinde `apt-get upgrade` çalıştırıyor; taban imaj yayımlandıktan sonra çıkan Debian 12 güvenlik düzeltmeleri böylece imaja giriyor. Trivy'nin hub imajında bildirdiği düzeltilebilir HIGH bulgular kapandı: `glibc` (`libc6`, `libc-bin`, CVE-2026-136270), `util-linux` (`libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`, `mount`, `bsdutils`, CVE-2026-53613), `pam` (`libpam*`, CVE-2025-6020), `zlib1g` (CVE-2026-85091) ve `libzstd1` (CVE-2026-124851); ilgili MEDIUM/LOW bulgular da kapandı. İmaj Native AOT ve `runtime-deps` tabanlı kalıyor, yeni paket eklenmedi.
+- **Root Kullanıcı Değiştirilmedi, Gerekçesi Belgelendi**: Trivy `DS-0002` (konteyner root olarak çalışıyor) iki imaj için de yol kapsamlı `.trivyignore.yaml` içinde gerekçesiyle kabul edildi: hub ve ajan host'un Docker soketini bağlıyor (`root:docker 0660`, GID host'a göre değişir) ve mevcut `/data` birimleri root'a ait; sabit bir root olmayan kullanıcı, mevcut kurulumlarda Docker erişimini ve SQLite'ı bozardı. Önerilen önlemler `no-new-privileges` ve isteğe bağlı socket proxy olmaya devam ediyor.
+
+### Eklenenler (Added)
+- **Konteyner `HEALTHCHECK`**: Hub imajı kendini `./Corvus.Api --healthcheck` ile denetler: kabuk gerektirmeyen bu öz yoklama, `127.0.0.1:$CORVUS_PORT` üzerindeki anonim `GET /api/auth/status` ucunu (veritabanına da dokunur) çağırır; 2xx dışı yanıt, zaman aşımı (4 sn) veya bağlantı hatası konteyneri `unhealthy` yapar. Ajan imajı `./Corvus.Agent --healthcheck` kullanır ve telemetri hub'a ulaştığı sürece sağlıklıdır: ajan her başarılı gönderimden sonra (en fazla 10 sn'de bir) geçici dizindeki bir kalp atışı dosyasını yeniler; dosya 90 sn'den eskiyse kontrol başarısız olur. `docker ps` artık iki konteyner için de `healthy`/`unhealthy` gösterir.
+
+### Düzeltilenler (Fixed)
+- **Trivy İş Akışı Her Seferinde Başarısız Oluyordu**: `trivy-action`, çıktı biçimi SARIF olduğunda `severity` filtresini kaldırıyor; bu yüzden `exit-code: 1` her LOW/MEDIUM bulguda da işi kırıyordu. Her iş artık tüm önem düzeylerini içeren SARIF raporunu işi kırmadan yüklüyor, ardından yalnızca düzeltilebilir CRITICAL/HIGH bulgularda başarısız olan ayrı bir tablo biçimli kapı (gate) adımı çalıştırıyor. İkisi de `.trivyignore.yaml` kullanır.
+
+### Testler (Tests)
+- Hub yoklaması (başarı, hata durumu, ulaşılamayan sunucu, geçersiz port, loopback URL) ve ajan kalp atışı (yok, taze, bayat) için `ContainerHealthcheckTests` eklendi. Toplam: 487 backend testi.
+
 ## [1.6.25] - 2026-12-14 — Yönlendirme Başlığı Güveni, Ayrılmış Kullanıcı Adı ve Uptime İzolasyonu
 
 ### Güvenlik (Security)

@@ -27,9 +27,13 @@ RUN dotnet publish -c Release -r linux-x64 -o /app/publish -p:Version=${APP_VERS
 
 # Stage 3: Minimal Distroless/Deps Runtime Container (<30MB RAM target)
 FROM mcr.microsoft.com/dotnet/runtime-deps:9.0
+# Pull Debian security fixes released after the base image was published (glibc, util-linux, pam, zlib, zstd ...)
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data
 WORKDIR /app
 COPY --from=api-build /app/publish ./
-RUN mkdir -p /data
 
 ARG APP_VERSION=1.0.0
 ENV CORVUS_PORT=8090 \
@@ -44,5 +48,10 @@ ENV CORVUS_PORT=8090 \
 
 EXPOSE 8090
 VOLUME ["/data"]
+
+# Runs as root on purpose: it needs the host Docker socket (root:docker 0660, host-specific GID) and existing
+# /data volumes are root-owned. See .trivyignore.yaml (DS-0002). Self-probe of /api/auth/status, no shell/curl needed.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["./Corvus.Api", "--healthcheck"]
 
 ENTRYPOINT ["./Corvus.Api"]

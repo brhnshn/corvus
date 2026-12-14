@@ -16,8 +16,9 @@ This document specifies the current file organization, layered architecture, bac
 ```
 corvus/
 ├── docker-compose.yml
-├── Dockerfile                    # Multi-stage: Frontend build + .NET 9 AOT build + minimal runtime
-├── Dockerfile.agent              # Minimal distroless container image for Corvus Edge Agent
+├── Dockerfile                    # Multi-stage: Frontend build + .NET 9 AOT build + minimal runtime (apt-get upgrade, HEALTHCHECK)
+├── Dockerfile.agent              # Minimal distroless container image for Corvus Edge Agent (apt-get upgrade, HEALTHCHECK)
+├── .trivyignore.yaml             # Path-scoped, justified Trivy ignores (DS-0002: root needed for the Docker socket)
 ├── README.md                     # Project overview and quick start (English)
 ├── README.tr.md                  # Project overview and quick start (Türkçe)
 ├── CONTRIBUTING.md               # Contribution and architecture guidelines (English)
@@ -37,7 +38,8 @@ corvus/
 │   │       ├── AgentDockerClient.cs     # Docker Engine socket client, container discovery & RPC
 │   │       ├── AgentTunnelClient.cs     # Outbound TLS/WSS tunnel client with exponential backoff & jitter
 │   │       ├── TunnelMessageReader.cs   # Fragmented WebSocket message reassembly (1 MiB cap, same as the Hub)
-│   │       └── ProcessOutputReader.cs   # Concurrent stdout/stderr draining with timeout for `docker compose`
+│   │       ├── ProcessOutputReader.cs   # Concurrent stdout/stderr draining with timeout for `docker compose`
+│   │       └── AgentHealth.cs           # `--healthcheck` mode: telemetry heartbeat file, unhealthy after 90 s without a send
 │   │
 │   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 9 Native AOT
 │   │   ├── Program.cs             # Application entry point, DI, and Minimal API mapping
@@ -121,7 +123,8 @@ corvus/
 │   │   │   ├── StatusCodeMatcher.cs          # HTTP status code pattern matcher (ranges and discrete codes)
 │   │   │   ├── NativeMemoryTrimmer.cs        # Platform-guarded libc malloc_trim native memory reclamation
 │   │   │   ├── HttpBodyValidator.cs          # Zero-allocation 64 KB bounded stream content validator with ReDoS timeout
-│   │   │   └── ProcessOutputReader.cs        # Concurrent stdout/stderr draining with timeout (prevents pipe deadlock on `docker compose`)
+│   │   │   ├── ProcessOutputReader.cs        # Concurrent stdout/stderr draining with timeout (prevents pipe deadlock on `docker compose`)
+│   │   │   └── HealthProbe.cs                # `--healthcheck` mode for Docker HEALTHCHECK: probes GET /api/auth/status on loopback
 │   │   └── Services/                # Core domain business logic
 │   │       ├── Deployments/                  # Container deployment execution & concurrency management
 │   │       │   ├── DeploymentEngine.cs       # Dual-path streaming deployment orchestrator (pull -> recreate -> healthcheck -> live)

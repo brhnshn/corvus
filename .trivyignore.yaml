@@ -1,0 +1,20 @@
+# Trivy ignore rules, passed explicitly via `trivyignores` in .github/workflows/trivy.yml.
+# Every entry must be scoped (paths) and carry a statement; review them when the deployment model changes.
+
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - "Dockerfile"
+    statement: >-
+      Corvus Hub must run as root. Its default deployment (docker-compose.yml, README) bind-mounts the host
+      Docker socket, which is root:docker 0660 with a host-specific docker GID, so a fixed non-root UID would
+      lose Docker access; existing /data volumes are root-owned, so a non-root user could no longer open the
+      SQLite database after an upgrade. Mitigations: no-new-privileges in docker-compose.yml and an optional
+      least-privilege socket proxy (DOCKER_HOST=tcp://socket-proxy:2375) documented in the README.
+  - id: DS-0002
+    paths:
+      - "Dockerfile.agent"
+    statement: >-
+      Corvus Edge Agent must run as root. It bind-mounts the host Docker socket (root:docker 0660, host-specific
+      GID) for container telemetry/control and invokes systemctl for systemd unit management, both of which
+      need root on the monitored host.

@@ -22,7 +22,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run Trivy filesystem vulnerability, secret & misconfig scan
+      # SARIF report with every severity for the Security tab. trivy-action drops `severity` for SARIF output
+      # (unless limit-severities-for-sarif is set), so this step never fails the job; the gate below does.
+      - name: Trivy filesystem scan (SARIF report)
         # Pinned to v0.36.0 commit SHA (post-March 2026 supply-chain hardening)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
@@ -30,11 +32,11 @@ jobs:
           scan-type: 'fs'
           scan-ref: '.'
           scanners: 'vuln,secret,misconfig'
-          severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
+          trivyignores: '.trivyignore.yaml'
           format: 'sarif'
           output: 'trivy-fs-results.sarif'
-          exit-code: '1'
+          exit-code: '0'
 
       - name: Upload Trivy filesystem SARIF
         if: always()
@@ -42,6 +44,20 @@ jobs:
         with:
           sarif_file: 'trivy-fs-results.sarif'
           category: 'trivy-fs'
+
+      - name: Trivy filesystem gate (fail on fixable CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          version: 'v0.76.2'
+          skip-setup-trivy: true
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          trivyignores: '.trivyignore.yaml'
+          format: 'table'
+          exit-code: '1'
 
   image-scan:
     name: Trivy Container Image Scan
@@ -53,18 +69,18 @@ jobs:
       - name: Build local Docker image
         run: docker build -t corvus:trivy-scan .
 
-      - name: Run Trivy image vulnerability scan
+      - name: Trivy image scan (SARIF report)
         # Pinned to v0.36.0 commit SHA (post-March 2026 supply-chain hardening)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           version: 'v0.76.2'
           scan-type: 'image'
           image-ref: 'corvus:trivy-scan'
-          severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
+          trivyignores: '.trivyignore.yaml'
           format: 'sarif'
           output: 'trivy-image-results.sarif'
-          exit-code: '1'
+          exit-code: '0'
 
       - name: Upload Trivy image SARIF
         if: always()
@@ -72,3 +88,16 @@ jobs:
         with:
           sarif_file: 'trivy-image-results.sarif'
           category: 'trivy-image'
+
+      - name: Trivy image gate (fail on fixable CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          version: 'v0.76.2'
+          skip-setup-trivy: true
+          scan-type: 'image'
+          image-ref: 'corvus:trivy-scan'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          trivyignores: '.trivyignore.yaml'
+          format: 'table'
+          exit-code: '1'
