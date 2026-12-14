@@ -430,9 +430,9 @@ labels:
    cd ../Corvus.Api
    dotnet run
    ```
-3. **Otomatik Testleri Çalıştırma (Toplam 561 Test):**
+3. **Otomatik Testleri Çalıştırma (Toplam 573 Test):**
    ```bash
-   # Backend Testleri (475 başarılı xUnit testi)
+   # Backend Testleri (487 başarılı xUnit testi)
    dotnet test tests/Corvus.Api.Tests
 
    # Frontend Testleri (86 başarılı Vitest testi)

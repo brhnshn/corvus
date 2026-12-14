@@ -16,8 +16,9 @@ Bu doküman, Corvus'un güncel dosya ve katman mimarisini, servislerini, temiz m
 ```
 corvus/
 ├── docker-compose.yml
-├── Dockerfile                    # Çok aşamalı: Frontend build + .NET 9 AOT build + minimal çalışma ortamı
-├── Dockerfile.agent              # Corvus Uç Ajanı için minimal distroless konteyner imajı
+├── Dockerfile                    # Çok aşamalı: Frontend build + .NET 9 AOT build + minimal çalışma ortamı (apt-get upgrade, HEALTHCHECK)
+├── Dockerfile.agent              # Corvus Uç Ajanı için minimal distroless konteyner imajı (apt-get upgrade, HEALTHCHECK)
+├── .trivyignore.yaml             # Yol kapsamlı, gerekçeli Trivy istisnaları (DS-0002: Docker soketi için root gerekli)
 ├── README.md                     # Proje genel bakışı ve hızlı başlangıç (İngilizce)
 ├── README.tr.md                  # Proje genel bakışı ve hızlı başlangıç (Türkçe)
 ├── CONTRIBUTING.md               # Katkı sağlama ve mimari kılavuzu (İngilizce)
@@ -37,7 +38,8 @@ corvus/
 │   │       ├── AgentDockerClient.cs     # Docker Engine soket istemcisi, konteyner keşfi ve RPC
 │   │       ├── AgentTunnelClient.cs     # Üstel geri çekilme ve jitter destekli giden TLS/WSS tünel istemcisi
 │   │       ├── TunnelMessageReader.cs   # Parçalı WebSocket mesajlarını birleştirme (Hub ile aynı 1 MiB sınırı)
-│   │       └── ProcessOutputReader.cs   # `docker compose` için stdout/stderr'i eşzamanlı okuma ve süre aşımı
+│   │       ├── ProcessOutputReader.cs   # `docker compose` için stdout/stderr'i eşzamanlı okuma ve süre aşımı
+│   │       └── AgentHealth.cs           # `--healthcheck` modu: telemetri kalp atışı dosyası, 90 sn gönderim yoksa sağlıksız
 │   │
 │   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 9 Native AOT
 │   │   ├── Program.cs             # Uygulama girişi, DI ve Minimal API orkestrasyonu
@@ -121,7 +123,8 @@ corvus/
 │   │   │   ├── StatusCodeMatcher.cs          # HTTP durum kodu aralık eşleştirici
 │   │   │   ├── NativeMemoryTrimmer.cs        # Platform korumalı libc malloc_trim bellek iadesi
 │   │   │   ├── HttpBodyValidator.cs          # Sıfır bellek tahsisli gövde arama ve ReDoS zaman aşımı koruması
-│   │   │   └── ProcessOutputReader.cs        # stdout/stderr eşzamanlı okuma ve süre aşımı (`docker compose` boru kilitlenmesini önler)
+│   │   │   ├── ProcessOutputReader.cs        # stdout/stderr eşzamanlı okuma ve süre aşımı (`docker compose` boru kilitlenmesini önler)
+│   │   │   └── HealthProbe.cs                # Docker HEALTHCHECK için `--healthcheck` modu: loopback üzerinden GET /api/auth/status yoklar
 │   │   └── Services/                # Çekirdek alan iş mantığı
 │   │       ├── Deployments/                  # Konteyner dağıtım yürütme ve eşzamanlılık yönetimi
 │   │       │   ├── DeploymentEngine.cs       # Çift hatlı tamponlamalı dağıtım orkestratörü (pull -> recreate -> healthcheck -> live)

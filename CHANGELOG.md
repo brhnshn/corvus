@@ -3,7 +3,7 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.6.26] - 2026-12-14 — Trivy Gate, Patched Base Images & Container Healthchecks
 
 ### Security
 - **Patched Debian Base Packages in Docker Images**: Both images (`Dockerfile`, `Dockerfile.agent`) now run `apt-get upgrade` on top of `mcr.microsoft.com/dotnet/runtime-deps:9.0`, picking up Debian 12 security fixes released after the base image was published. This removes the fixable HIGH findings Trivy reported in the hub image: `glibc` (`libc6`, `libc-bin`, CVE-2026-136270), `util-linux` (`libblkid1`, `libmount1`, `libsmartcols1`, `libuuid1`, `mount`, `bsdutils`, CVE-2026-53613), `pam` (`libpam*`, CVE-2025-6020), `zlib1g` (CVE-2026-85091) and `libzstd1` (CVE-2026-124851), plus the related MEDIUM/LOW ones. The image stays Native AOT on `runtime-deps`; no packages are added.
@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Trivy Workflow Always Failing**: `trivy-action` drops the `severity` filter when the output format is SARIF, so `exit-code: 1` failed the job on every LOW/MEDIUM finding too. Each job now uploads a full-severity SARIF report without failing, then runs a separate table-format gate that fails only on fixable CRITICAL/HIGH findings. Both use `.trivyignore.yaml`.
 
 ### Tests
-- Added `ContainerHealthcheckTests` for the hub probe (success, error status, unreachable server, invalid port, loopback URL) and the agent heartbeat (missing, fresh, stale).
+- Added `ContainerHealthcheckTests` for the hub probe (success, error status, unreachable server, invalid port, loopback URL) and the agent heartbeat (missing, fresh, stale). Total: 487 backend tests.
 
 ## [1.6.25] - 2026-12-14 — Forwarded Header Trust, Reserved Username & Uptime Isolation
 
