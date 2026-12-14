@@ -131,6 +131,7 @@ public class AgentTunnelClient : IAgentTunnelClient
                     if (ws.State == WebSocketState.Open)
                     {
                         await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct);
+                        AgentHealth.MarkAlive();
                     }
                 }
                 finally

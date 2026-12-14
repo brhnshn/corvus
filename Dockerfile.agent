@@ -13,6 +13,10 @@ RUN dotnet publish -c Release -r linux-x64 -o /app/publish -p:Version=${APP_VERS
 
 # Final Runtime Stage (Minimal distroless/deps image ~10MB RAM footprint)
 FROM mcr.microsoft.com/dotnet/runtime-deps:9.0
+# Pull Debian security fixes released after the base image was published
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish ./
 
@@ -21,5 +25,10 @@ ENV DOTNET_gcServer=0 \
     DOTNET_GCConserveMemory=9 \
     MALLOC_ARENA_MAX=2 \
     MALLOC_TRIM_THRESHOLD_=65536
+
+# Runs as root on purpose: it needs the host Docker socket and systemctl. See .trivyignore.yaml (DS-0002).
+# Healthy while telemetry reaches the hub (heartbeat file refreshed after each successful send).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["./Corvus.Agent", "--healthcheck"]
 
 ENTRYPOINT ["./Corvus.Agent"]
