@@ -7,6 +7,8 @@ Format [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına day
 
 ## [2.0.0]
 
+- Dağıtım kontrolü GitHub Actions sırlarını ve ayrı bir salt okunur doğrulama anahtarını kullanıyor.
+
 - Yerel süreç durdurma systemd izni gerektirir. Oturum çerezleri güvenilir vekil şemasını kullanır. Yayın için güncel main zorunludur.
 
 - Hareketli ilk kurulum, MCP izin seçenekleri ve kurulum görselleri eklendi. Eski Compose yolları da yerel izinleri uygular. Uzak kaynak ayarları yerel Docker izninden bağımsız çalışır.

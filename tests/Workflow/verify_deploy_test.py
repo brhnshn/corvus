@@ -15,15 +15,19 @@ class DeploymentGateTests(unittest.TestCase):
             for name, program in {
                 "sleep": "exit 0",
                 "curl": """
+auth=""
 while [[ $# -gt 1 ]]; do
+    if [[ "$1" == "Authorization: Bearer "* ]]; then auth=$1; fi
     if [[ "$1" == "-o" ]]; then file=$2; fi
     shift
 done
 if [[ "$1" == "deploy" ]]; then
+    [[ "$auth" == "Authorization: Bearer test" ]] || exit 1
     echo POST >> "$CALLS"
     printf '%s' "$BODY" > "$file"
     printf '%s' "$POST"
 elif [[ "$1" == "ready" ]]; then
+    [[ "$auth" == "Authorization: Bearer readonly" ]] || exit 1
     printf '%s' "$BUILD" > "$file"
     printf '%s' "$READY"
 else
@@ -38,8 +42,9 @@ fi"""
                 env=dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}",
                          POST=post, BODY=body, READY=ready, BUILD=build,
                          DEPLOY_URL="deploy", DEPLOY_TOKEN="test", DEPLOY_PAYLOAD="{}",
-                         CORVUS_READY_URL="ready", EXPECTED_BUILD="new", CALLS=str(tmp / "calls")),
+                         CORVUS_READY_URL="ready", CORVUS_READY_TOKEN="readonly", EXPECTED_BUILD="new", CALLS=str(tmp / "calls")),
                 text=True, capture_output=True, timeout=15)
+            self.assertNotIn("readonly", result.stdout + result.stderr)
             self.assertEqual(ok, result.returncode == 0, result.stderr)
             self.assertEqual(["POST"], (tmp / "calls").read_text().splitlines())
 

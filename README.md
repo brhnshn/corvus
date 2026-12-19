@@ -546,7 +546,7 @@ Use the revision from the selected node for `expectedRevision` and the new revis
 
 ### Publishing from GitHub Actions
 
-Set the repository variable `CORVUS_READY_URL` to the Hub HTTPS endpoint ending in `/api/ready`. Configure the `DEPLOY_URL`, `DEPLOY_TOKEN` and `DEPLOY_PAYLOAD` secrets. Before upgrading, save a consistent SQLite backup and the running image digests. The deployment service pulls the Hub by `latest`, so this tag changes before the live check. The agent tag changes only after the Hub returns the expected build ID.
+Store `DEPLOY_URL`, `DEPLOY_TOKEN`, `DEPLOY_PAYLOAD`, `CORVUS_READY_URL` and `CORVUS_READY_TOKEN` in GitHub Actions Secrets. The HTTPS readiness service must require a separate read-only bearer token and return the Hub’s `/api/ready` output as plain text. Before upgrading, save a consistent SQLite backup and the running image digests. The deployment service pulls the Hub by `latest`, so this tag changes before the live check. The agent tag changes only after the Hub returns the expected build ID.
 
 Before handing off to the deployment script, the workflow can restore Hub `latest` if it still points to this run’s digest. After handoff, a timeout, rejection or agent failure leaves Hub `latest` untouched because SQLite may already have migrated. A partial agent tag update is reverted only if it still matches this run. The workflow never downgrades SQLite.
 

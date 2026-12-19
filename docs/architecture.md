@@ -54,7 +54,7 @@ The [resource measurement](../tests/Performance/README.md) uses disposable data.
 
 `/api/ready` returns the build identifier when SQLite can start a write transaction, Docker answers a ping and discovery succeeded within two minutes. Otherwise it returns HTTP 503. The admin-only `/api/v1/capabilities` reports local tool availability. Docker HEALTHCHECK tests liveness.
 
-Main builds publish latest and SHA tags. Official releases require a version tag or manual dispatch. Configure the GitHub Actions repository variable `CORVUS_READY_URL` with the Hub HTTPS URL ending in `/api/ready`. Publishing requires this setting. The job sends one deployment request and polls readiness until the unique build identifier matches.
+Main builds publish latest and SHA tags. Official releases require a version tag or manual dispatch. Store `DEPLOY_URL`, `DEPLOY_TOKEN`, `DEPLOY_PAYLOAD`, `CORVUS_READY_URL` and `CORVUS_READY_TOKEN` in GitHub Actions Secrets. The HTTPS readiness service must require a separate read-only bearer token and return the Hub’s `/api/ready` output as plain text. The job sends one deployment request and polls readiness until the unique build identifier matches.
 
 When saving Compose files, send the last read `revision` as `expectedRevision`. Send the quoted revision from the save response as `If-Match` when applying the stack. Reload after a conflict. All declared files are applied in order. The editor updates the first file and the working directory .env file.
 

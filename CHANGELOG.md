@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [2.0.0]
 
+- Deployment checks now use GitHub Actions secrets and a dedicated read-only readiness token.
+
 - Local process termination requires systemd permission. Session cookies use the trusted request scheme. Releases require the current main revision.
 
 - Added the animated setup flow, MCP presets and illustrated installation guides. Legacy Compose routes honor local permissions. Remote resource updates remain independent of local Docker permissions.

@@ -543,7 +543,7 @@ Yalnız güvendiğiniz, başka kullanıcıların değiştiremediği dizinleri ku
 
 ### GitHub Actions üzerinden yayın
 
-Depodaki `CORVUS_READY_URL` değişkenini Hub’ın `/api/ready` ile biten HTTPS adresine ayarlayın. `DEPLOY_URL`, `DEPLOY_TOKEN` ve `DEPLOY_PAYLOAD` sırlarını tanımlayın. Yükseltmeden önce tutarlı bir SQLite yedeği alın ve çalışan imajların digest değerlerini kaydedin. Dağıtım servisi Hub’ı `latest` üzerinden çektiği için bu etiket canlı denetimden önce değişir. Ajan etiketi yalnızca Hub beklenen derleme kimliğini döndürdüğünde değişir.
+GitHub Actions Secrets içinde `DEPLOY_URL`, `DEPLOY_TOKEN`, `DEPLOY_PAYLOAD`, `CORVUS_READY_URL` ve `CORVUS_READY_TOKEN` tanımlayın. HTTPS doğrulama servisi ayrı bir salt okunur Bearer anahtarıyla Hub’ın `/api/ready` çıktısını düz metin olarak döndürmelidir. Yükseltmeden önce tutarlı bir SQLite yedeği alın ve çalışan imajların digest değerlerini kaydedin. Dağıtım servisi Hub’ı `latest` üzerinden çektiği için bu etiket canlı denetimden önce değişir. Ajan etiketi yalnızca Hub beklenen derleme kimliğini döndürdüğünde değişir.
 
 Dağıtım betiği çağrılmadan önce hata oluşursa iş akışı, Hub `latest` etiketi hâlâ bu çalıştırmanın digest değerini gösteriyorsa etiketi geri almayı dener. Çağrıdan sonra SQLite şeması değişmiş olabileceği için zaman aşımı, ret veya ajan hatasında Hub etiketi korunur. Yarım kalan ajan etiketi güncellemesi yalnızca aynı digest koşuluyla geri alınır. İş akışı SQLite şemasını otomatik olarak eski sürüme döndürmez.
 

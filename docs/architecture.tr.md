@@ -54,7 +54,7 @@ Arayüz mobilde dört kısayolu ve Diğer menüsünü altta tutar. Düz listede 
 
 `/api/ready` veritabanında yazma işlemi başlatılabiliyorsa, Docker ping başarılıysa ve son keşif iki dakikadan yeniyse derleme kimliğini döner. Diğer durumda HTTP 503 verir. `/api/v1/capabilities` yöneticiye yerel araç durumunu gösterir. Docker HEALTHCHECK süreç canlılığını denetler.
 
-Ana dal derlemeleri latest ve SHA etiketlerini kullanır. Resmî yayın için sürüm etiketi veya elle tetikleme gerekir. GitHub Actions deposunda `CORVUS_READY_URL` değişkenini Hub'ın HTTPS üzerinden erişilebilen `/api/ready` adresine ayarlayın. Bu ayar olmadan yayın başlamaz. Dağıtım isteği bir kez gönderilir. Benzersiz derleme kimliği doğrulanana kadar yalnız hazır olma denetimi tekrarlanır.
+Ana dal derlemeleri latest ve SHA etiketlerini kullanır. Resmî yayın için sürüm etiketi veya elle tetikleme gerekir. GitHub Actions Secrets içinde `DEPLOY_URL`, `DEPLOY_TOKEN`, `DEPLOY_PAYLOAD`, `CORVUS_READY_URL` ve `CORVUS_READY_TOKEN` tanımlayın. HTTPS doğrulama servisi ayrı bir salt okunur Bearer anahtarıyla Hub’ın `/api/ready` çıktısını düz metin olarak döndürmelidir. Dağıtım isteği bir kez gönderilir. Benzersiz derleme kimliği doğrulanana kadar yalnız hazır olma denetimi tekrarlanır.
 
 Compose dosyasını okurken alınan `revision` değerini kayıtta `expectedRevision` olarak gönderin. Uygulama isteğinde son kayıt yanıtındaki değeri tırnak içinde `If-Match` başlığında gönderin. Çakışmada dosyayı yeniden okuyun. Çoklu dosya tanımları sırayla uygulanır. Düzenleyici ilk dosyayı ve çalışma dizinindeki .env dosyasını değiştirir.
 

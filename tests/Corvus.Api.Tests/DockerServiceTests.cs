@@ -434,13 +434,13 @@ public class DockerServiceTests
         var env = new List<string>
         {
             "ASPNETCORE_ENVIRONMENT=Production",
-            "NEXT_PUBLIC_SITE_URL=https://burhansahin.com.tr",
+            "NEXT_PUBLIC_SITE_URL=https://service.example.org",
             "PORT=5010"
         };
 
         var service = dockerService.MapContainerToService(container, env);
 
-        Assert.Equal("https://burhansahin.com.tr", service.Url);
+        Assert.Equal("https://service.example.org", service.Url);
         Assert.Equal("http", service.CheckType);
     }
 
