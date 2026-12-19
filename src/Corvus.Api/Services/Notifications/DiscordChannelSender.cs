@@ -29,7 +29,7 @@ public class DiscordChannelSender : IDiscordChannelSender
         if (!NotificationSecurity.ValidateWebhookUrl(webhookUrl, isTr: false, out var err))
         {
             _logger.LogWarning("Discord bildirim gönderimi engellendi: {Error}", err);
-            return;
+            throw new InvalidOperationException("Invalid notification endpoint.");
         }
 
         try
@@ -54,15 +54,13 @@ public class DiscordChannelSender : IDiscordChannelSender
             """;
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var res = await client.PostAsync(webhookUrl, content, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Discord webhook hata döndü: {StatusCode}", res.StatusCode);
-            }
+            using var res = await client.PostAsync(webhookUrl, content, ct);
+            res.EnsureSuccessStatusCode();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Discord webhook gönderilemedi.");
+            _logger.LogWarning("Notification delivery failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 }

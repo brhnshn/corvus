@@ -13,12 +13,13 @@ export function useContainersData() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const isMountedRef = useRef(true);
+  const requests = useRef({ latest: 0, eventTimer: undefined as number | undefined });
 
-  const fetchStatsBackground = useCallback(async (runningContainers: DockerContainer[]) => {
-    if (runningContainers.length === 0) return;
+  const fetchStatsBackground = useCallback(async (ticket: number) => {
+    if (document.hidden) return;
     try {
       const summary = await api.getContainersStatsSummary();
-      if (summary && isMountedRef.current) {
+      if (summary && isMountedRef.current && ticket === requests.current.latest) {
         setStatsMap(summary);
       }
     } catch {
@@ -27,31 +28,34 @@ export function useContainersData() {
   }, []);
 
   const loadContainers = useCallback(async (isManual = false) => {
+    if (document.hidden || !isMountedRef.current) return;
+    window.clearTimeout(requests.current.eventTimer);
+    const ticket = ++requests.current.latest;
+    if (isManual) invalidateCache('/containers');
     if (isManual && isMountedRef.current) setRefreshing(true);
     try {
       const data = await api.getContainers();
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || ticket !== requests.current.latest) return;
       const list = Array.isArray(data) ? data : [];
       setContainers(list);
 
-      const runningContainers = list.filter((c) => (c?.State || '').toLowerCase() === 'running');
-      fetchStatsBackground(runningContainers);
+      if (list.some(c => c?.State?.toLowerCase() === 'running')) await fetchStatsBackground(ticket);
+      else setStatsMap({});
     } catch (err) {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && ticket === requests.current.latest) {
         console.error('Container listesi alınamadı', err);
         toast.error(t('containers.loadContainersError'));
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && ticket === requests.current.latest) {
         setLoading(false);
-        if (isManual) setRefreshing(false);
+        setRefreshing(false);
       }
     }
   }, [fetchStatsBackground, toast, t]);
 
-  useLoadEffect(loadContainers);
-
   useEffect(() => {
+    const queue = requests.current;
     isMountedRef.current = true;
 
     const interval = setInterval(() => {
@@ -65,30 +69,29 @@ export function useContainersData() {
     const handleCorvusEvent = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       const type: string | undefined = detail?.eventType || detail?.type;
-      if (type?.includes('container') && isMountedRef.current) {
-        loadContainers();
+      if (type?.includes('container') && isMountedRef.current && !document.hidden) {
+        window.clearTimeout(queue.eventTimer);
+        queue.eventTimer = window.setTimeout(() => {
+          if (!document.hidden) void loadContainers(true);
+        }, 350);
       }
     };
 
-    const handleSystemChange = () => {
-      invalidateCache();
-      if (isMountedRef.current) {
-        loadContainers(true);
-      }
-    };
-
+    // AppRouter remounts the page on a new system. The old page must not fetch it.
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('corvus_event', handleCorvusEvent);
-    window.addEventListener('corvus_active_system_changed', handleSystemChange);
 
     return () => {
       isMountedRef.current = false;
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('corvus_event', handleCorvusEvent);
-      window.removeEventListener('corvus_active_system_changed', handleSystemChange);
+      window.clearTimeout(queue.eventTimer);
+      ++queue.latest;
     };
   }, [loadContainers]);
+
+  useLoadEffect(loadContainers, true);
 
   return {
     containers,

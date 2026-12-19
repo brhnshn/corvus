@@ -60,10 +60,13 @@ public class AgentTunnelClient : IAgentTunnelClient
                 var sendTask = RunSendTelemetryLoopAsync(ws, linkedCts.Token);
 
                 // 2. Mesaj ve RPC dinleme döngüsü
-                var receiveTask = RunReceiveLoopAsync(ws, linkedCts.Token);
 
-                await Task.WhenAny(sendTask, receiveTask);
+                var queue = System.Threading.Channels.Channel.CreateBounded<AgentTunnelMessage>(4);
+                var receiveTask = RunReceiveLoopAsync(ws, queue.Writer, linkedCts.Token);
+                var dispatchTask = DispatchRpcAsync(ws, queue.Reader, linkedCts.Token);
+                await Task.WhenAny(sendTask, receiveTask, dispatchTask);
                 linkedCts.Cancel();
+                await Task.WhenAll(sendTask, receiveTask, dispatchTask);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -92,7 +95,36 @@ public class AgentTunnelClient : IAgentTunnelClient
         }
     }
 
+    private readonly HashSet<string> _recentIds = [];
+    private readonly Queue<string> _requestOrder = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+
+    public static IEnumerable<byte[]> SerializeTelemetry(AgentTelemetryPayload payload)
+    {
+        const int size = 700 * 1024;
+        var context = AgentJsonSerializerContext.Default.AgentTunnelMessage;
+        var message = new AgentTunnelMessage("telemetry", null, payload);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, context);
+        if (bytes.Length <= TunnelMessageReader.MaxMessageBytes)
+        {
+            yield return bytes;
+            yield break;
+        }
+        int parts = (bytes.Length + size - 1) / size;
+        if (parts > 24)
+        {
+            // Never send a partial inventory as an authoritative empty list.
+            yield return JsonSerializer.SerializeToUtf8Bytes(message with { Telemetry = payload with { Containers = null } }, context);
+            yield break;
+        }
+        string id = Guid.NewGuid().ToString("N");
+        for (int index = 0; index < parts; index++)
+        {
+            byte[] chunk = bytes.AsSpan(index * size, Math.Min(size, bytes.Length - index * size)).ToArray();
+            yield return JsonSerializer.SerializeToUtf8Bytes(
+                new AgentTunnelMessage("telemetry_part", id, null, Chunk: chunk, Part: index, Parts: parts), context);
+        }
+    }
 
     private async Task RunSendTelemetryLoopAsync(ClientWebSocket ws, CancellationToken ct)
     {
@@ -103,34 +135,14 @@ public class AgentTunnelClient : IAgentTunnelClient
                 var metrics = _metricCollector.CollectMetrics();
                 var containers = await _dockerClient.GetContainersAsync(ct);
 
-                var payload = new AgentTelemetryPayload(
-                    CpuPercent: metrics.CpuPercent,
-                    CpuCores: metrics.CpuCores,
-                    RamUsedBytes: metrics.RamUsedBytes,
-                    RamTotalBytes: metrics.RamTotalBytes,
-                    DiskUsedBytes: metrics.DiskUsedBytes,
-                    DiskTotalBytes: metrics.DiskTotalBytes,
-                    NetRxBytesSec: metrics.NetRxBytesSec,
-                    NetTxBytesSec: metrics.NetTxBytesSec,
-                    LoadAvg1m: metrics.LoadAvg1m,
-                    LoadAvg5m: metrics.LoadAvg5m,
-                    LoadAvg15m: metrics.LoadAvg15m,
-                    Containers: containers
-                );
-
-                var message = new AgentTunnelMessage(
-                    Type: "telemetry",
-                    CorrelationId: null,
-                    Telemetry: payload
-                );
-
-                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(message, AgentJsonSerializerContext.Default.AgentTunnelMessage);
+                var frames = SerializeTelemetry(metrics with { Containers = containers });
                 await _sendLock.WaitAsync(ct);
                 try
                 {
                     if (ws.State == WebSocketState.Open)
                     {
-                        await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct);
+                        foreach (var frame in frames)
+                            await ws.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Text, true, ct);
                         AgentHealth.MarkAlive();
                     }
                 }
@@ -153,10 +165,49 @@ public class AgentTunnelClient : IAgentTunnelClient
         }
     }
 
-    private async Task RunReceiveLoopAsync(ClientWebSocket ws, CancellationToken ct)
+    // Keep one serial RPC worker while the receiver continues to service terminal close,
+    // input and resize frames during long operations (including Compose deployments).
+    private async Task DispatchRpcAsync(ClientWebSocket ws,
+        System.Threading.Channels.ChannelReader<AgentTunnelMessage> queue, CancellationToken ct)
+    {
+        await foreach (var msg in queue.ReadAllAsync(ct))
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = msg.CorrelationId!;
+            DockerRpcResponse resp;
+            if (!_recentIds.Add(id)) resp = new(false, "Duplicate operation.");
+            else
+            {
+                _requestOrder.Enqueue(id);
+                if (_requestOrder.Count > 512) _recentIds.Remove(_requestOrder.Dequeue());
+                resp = await _dockerClient.ExecuteRpcActionAsync(msg.DockerReq!, ct);
+            }
+            byte[] bytes = SerializeRpcResponse(id, resp);
+            await _sendLock.WaitAsync(ct);
+            try
+            {
+                if (ws.State != WebSocketState.Open) return;
+                await ws.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, ct);
+            }
+            finally { _sendLock.Release(); }
+        }
+    }
+
+    private async Task RunReceiveLoopAsync(ClientWebSocket ws,
+        System.Threading.Channels.ChannelWriter<AgentTunnelMessage> queue, CancellationToken ct)
     {
         var buffer = new byte[64 * 1024];
         using var assembly = new MemoryStream();
+        await using var terminal = new AgentTerminal(_dockerClient as AgentDockerClient, async (frame, token) =>
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new AgentTunnelMessage("terminal", null, null, Terminal: frame),
+                AgentJsonSerializerContext.Default.AgentTunnelMessage);
+            await _sendLock.WaitAsync(deadline.Token);
+            try { await ws.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, deadline.Token); }
+            finally { _sendLock.Release(); }
+        }, ct);
 
         while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
         {
@@ -180,22 +231,14 @@ public class AgentTunnelClient : IAgentTunnelClient
                 {
                     var msg = JsonSerializer.Deserialize(received.Text, AgentJsonSerializerContext.Default.AgentTunnelMessage);
 
+                    if (msg?.Type == "terminal" && msg.Terminal is { } frame)
+                    {
+                        await terminal.ReceiveAsync(frame);
+                        continue;
+                    }
                     if (msg?.Type == "docker_req" && msg.DockerReq != null && !string.IsNullOrWhiteSpace(msg.CorrelationId))
                     {
-                        var resp = await _dockerClient.ExecuteRpcActionAsync(msg.DockerReq, ct);
-                        byte[] resBytes = SerializeRpcResponse(msg.CorrelationId, resp);
-                        await _sendLock.WaitAsync(ct);
-                        try
-                        {
-                            if (ws.State == WebSocketState.Open)
-                            {
-                                await ws.SendAsync(new ArraySegment<byte>(resBytes), WebSocketMessageType.Text, true, ct);
-                            }
-                        }
-                        finally
-                        {
-                            _sendLock.Release();
-                        }
+                        if (!queue.TryWrite(msg)) break;
                     }
                 }
             }

@@ -1,3 +1,5 @@
+extern alias Hub;
+
 using Corvus.Api.Models;
 using Corvus.Api.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -81,6 +83,7 @@ public class ComposeFileServiceTests : IDisposable
 
         var result = await service.SaveComposeFileAsync("my_stack", new SaveComposeFileRequest
         {
+            ExpectedRevision = (await service.GetComposeFileAsync("my_stack")).Revision,
             Content = newYaml,
             EnvContent = envContent
         });
@@ -123,5 +126,73 @@ public class ComposeFileServiceTests : IDisposable
         Assert.Contains("redis:alpine", dto.Content);
         Assert.True(dto.EnvExists);
         Assert.Equal("REDIS_PORT=6379", dto.EnvContent);
+    }
+
+    [Fact]
+    public void OrderedFilesAndProjectNameArePreserved()
+    {
+        var cmd = ComposeFileService.PrepareCommand("custom", "/tmp/stack", ["first file.yml", "second.yml"]);
+        Assert.Equal(new[] { "compose", "-p", "custom", "--project-directory", "/tmp/stack",
+            "-f", "first file.yml", "-f", "second.yml", "up", "-d" }, cmd.ArgumentList);
+    }
+
+    [Fact]
+    public async Task StaleRevisionCannotOverwriteNewYamlOrEnv()
+    {
+        var yaml = Path.Combine(_tempDir, "compose.yaml");
+        await File.WriteAllTextAsync(yaml, "services: {}");
+        var service = new ComposeFileService(CreateDockerServiceWithCompose(yaml), NullLogger<ComposeFileService>.Instance);
+        var read = await service.GetComposeFileAsync("my_stack");
+        Task<GenericApiResponse> Save(string version) => service.SaveComposeFileAsync("my_stack",
+            new SaveComposeFileRequest { Content = version, EnvContent = version, ExpectedRevision = read.Revision });
+        var results = await Task.WhenAll(Save("v1"), Save("v2"));
+        var saved = Assert.Single(results, r => r.Success);
+        Assert.NotNull(saved.Revision);
+        Assert.NotEqual(read.Revision, saved.Revision);
+        Assert.Equal(await File.ReadAllTextAsync(yaml), await File.ReadAllTextAsync(Path.Combine(_tempDir, ".env")));
+        var stale = await service.DeployComposeAsync("my_stack", expectedRevision: read.Revision);
+        Assert.False(stale.Success);
+        Assert.Contains("değişti", stale.Error);
+    }
+
+    [Fact]
+    public async Task FailurePreparingEnvLeavesOriginalYamlInPlace()
+    {
+        var yaml = Path.Combine(_tempDir, "compose.yaml");
+        await File.WriteAllTextAsync(yaml, "old");
+        Directory.CreateDirectory(Path.Combine(_tempDir, ".env"));
+        var service = new ComposeFileService(CreateDockerServiceWithCompose(yaml), NullLogger<ComposeFileService>.Instance);
+        var read = await service.GetComposeFileAsync("my_stack");
+        var saved = await service.SaveComposeFileAsync("my_stack", new SaveComposeFileRequest {
+            ExpectedRevision = read.Revision, Content = "new", EnvContent = "x=1" });
+        Assert.False(saved.Success);
+        Assert.Equal("old", await File.ReadAllTextAsync(yaml));
+    }
+
+    [Fact]
+    public async Task InterruptedPairIsRecoveredOnRead()
+    {
+        var yaml = Path.Combine(_tempDir, "compose.yaml");
+        await File.WriteAllTextAsync(yaml, "partial");
+        await File.WriteAllTextAsync(yaml + ".bak", "original");
+        var marker = Path.Combine(_tempDir, ".corvus-pending");
+        await File.WriteAllTextAsync(marker, Hub::Corvus.Shared.ComposeTransaction.MarkerOwner(yaml) + "|10");
+        var alternate = Path.Combine(_tempDir, "other.yml");
+        await File.WriteAllTextAsync(alternate, "services: {}");
+        var other = new ComposeFileService(CreateDockerServiceWithCompose(alternate), NullLogger<ComposeFileService>.Instance);
+        Assert.False((await other.GetComposeFileAsync("my_stack")).Exists);
+        Assert.True(File.Exists(marker));
+        var service = new ComposeFileService(CreateDockerServiceWithCompose(yaml), NullLogger<ComposeFileService>.Instance);
+        Assert.Equal("original", (await service.GetComposeFileAsync("my_stack")).Content);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public async Task MissingOverlayBlocksRead()
+    {
+        var yaml = Path.Combine(_tempDir, "compose.yaml");
+        await File.WriteAllTextAsync(yaml, "services: {}");
+        var service = new ComposeFileService(CreateDockerServiceWithCompose(yaml + ",missing.yml"), NullLogger<ComposeFileService>.Instance);
+        Assert.False((await service.GetComposeFileAsync("my_stack")).Exists);
     }
 }

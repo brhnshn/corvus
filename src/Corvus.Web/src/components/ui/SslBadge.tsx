@@ -22,9 +22,9 @@ export const SslBadge: React.FC<SslBadgeProps> = ({
   const status = !isValid || daysRemaining < 7 ? 'err' : daysRemaining <= 30 ? 'warn' : 'ok';
 
   const badgeStyles = {
-    ok: 'text-[#34d399] bg-[#34d399]/12 border-[#34d399]/30',
-    warn: 'text-[#fbbf24] bg-[#fbbf24]/12 border-[#fbbf24]/30',
-    err: 'text-[#f87171] bg-[#f87171]/12 border-[#f87171]/30',
+    ok: 'text-status-up bg-status-up/12 border-status-up/30',
+    warn: 'text-status-warn bg-status-warn/12 border-status-warn/30',
+    err: 'text-status-down bg-status-down/12 border-status-down/30',
   }[status];
 
   const Icon = status === 'ok' ? ShieldCheck : status === 'warn' ? ShieldAlert : ShieldX;

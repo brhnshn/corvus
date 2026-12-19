@@ -1,3 +1,9 @@
+import { DEFAULT_SYSTEM_ID } from "../../hooks/activeSystemStore";
+import { DockerInventory } from './DockerInventory';
+import { ComposeInventory } from './ComposeInventory';
+import { projectCanOpen, useComposeInventory } from './useComposeInventory';
+import { TargetAccess } from '../../components/TargetAccess';
+import { useAccess } from '../../hooks/useCapabilities';
 import React from 'react';
 import type { DockerContainer } from '../../api/client';
 import { ContainerList } from './ContainerList';
@@ -12,6 +18,12 @@ import { PageStage, MotionItem } from '../../components/ui/MotionStage';
 import { useEntityGrouping, deriveSmartGroup } from '../../utils/grouping';
 import { useContainersPageState } from './useContainersPageState';
 import { useActiveSystem } from '../../hooks';
+
+const emptyContainers: DockerContainer[] = [];
+const containerId = (c: DockerContainer) => c.Id;
+const containerName = (c: DockerContainer) => (c.Names?.[0] || c.Id || 'unknown').replace(/^\//, '');
+const containerCategory = (c: DockerContainer) =>
+  deriveSmartGroup(containerName(c), c.Labels?.['com.docker.compose.project']);
 
 export interface ContainersPageProps {
   isAdmin?: boolean;
@@ -29,8 +41,9 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
   const isViewer = role === 'viewer';
   const effectiveIsAdmin = isAdmin && !isViewer;
 
-  const { systemName: activeSystemName } = useActiveSystem();
+  const { systemId, systemName: activeSystemName } = useActiveSystem();
 
+  const local = systemId === DEFAULT_SYSTEM_ID;
   const pageState = useContainersPageState({ initialAction });
   const {
     containers,
@@ -61,6 +74,16 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
     handleTriggerDeploy
   } = pageState;
 
+  const { allows, status, admin } = useAccess();
+  const listScope = JSON.stringify([systemId, search, selectedTag, selectedState]);
+  const showInventory = viewMode === 'compose' && admin && !isViewer && allows('docker.read');
+  const { projects, refreshInventory } = useComposeInventory(systemId, showInventory);
+  const canOpenProject = (name: string) => allows('compose.files') && projectCanOpen(projects, name, local);
+  const refresh = () => {
+    void loadContainers(true);
+    void refreshInventory();
+  };
+
   // Ortak Gruplandırma & Compose Stack Motoru
   const {
     groups,
@@ -74,19 +97,19 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
     handleDragLeave,
     handleDrop,
   } = useEntityGrouping<DockerContainer>({
-    items: filteredContainers,
-    getId: (c) => c?.Id || Math.random().toString(),
-    getName: (c) => (c?.Names?.[0] || c?.Id || 'unknown').replace(/^\//, ''),
-    getCategory: (c) => {
-      const composeProject = c?.Labels?.['com.docker.compose.project'];
-      const rawName = c?.Names?.[0] || c?.Id || 'unknown';
-      const cleanName = (rawName || '').replace(/^\//, '');
-      return deriveSmartGroup(cleanName, composeProject);
-    },
+    items: viewMode === 'compose' ? filteredContainers : emptyContainers,
+    getId: containerId,
+    getName: containerName,
+    getCategory: containerCategory,
     storageKey: 'corvus_container_groups',
   });
 
   const handleInspect = (c: DockerContainer, defaultTab?: string) => {
+    if (defaultTab === 'terminal' && !local) {
+      if (effectiveIsAdmin && allows('docker.terminal') && c.State === 'running')
+        pageState.setSelectedTerminalContainer({ id: c.Id, name: c.Names?.[0] ?? c.Id.slice(0, 12) });
+      return;
+    }
     if (onNavigateToDetail) {
       onNavigateToDetail(c.Id, defaultTab);
     } else {
@@ -115,11 +138,15 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
         <ContainersHeader
           isAdmin={effectiveIsAdmin}
           systemName={activeSystemName}
+          canPrune={local}
           onPruneClick={() => setShowPruneModal(true)}
-          onRefreshClick={() => loadContainers(true)}
+          onRefreshClick={refresh}
           refreshing={refreshing}
         />
       </MotionItem>
+
+      {(viewMode === 'compose' || status === 'upgrade_required' || (status === 'online' && !effectiveIsAdmin)) &&
+        <TargetAccess features={['docker', 'compose']} />}
 
       {/* 2. KPI İstatistik Şeridi */}
       <MotionItem staggerIndex={1}>
@@ -129,6 +156,8 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
           onFilterState={(st) => setSelectedState((prev) => (prev === st ? null : st))}
         />
       </MotionItem>
+
+      {admin && !isViewer && allows('docker.read') && <DockerInventory containers={containers} key={systemId} systemId={systemId} />}
 
       {/* 3. Arama Çubuğu & Görünüm Segmenti */}
       <MotionItem staggerIndex={2}>
@@ -154,12 +183,14 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
         </MotionItem>
       )}
 
+      {showInventory && <ComposeInventory projects={projects} />}
+
       {/* Yükleniyor / Boş Durumlar */}
       <ContainersEmptyStates
         loading={loading}
         total={containers.length}
         filteredCount={filteredContainers.length}
-        onRefresh={() => loadContainers(true)}
+        onRefresh={refresh}
         onClearFilters={() => {
           setSearch('');
           setSelectedTag(null);
@@ -171,6 +202,7 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
       <MotionItem staggerIndex={3}>
         {filteredContainers.length > 0 && viewMode === 'flat' && (
           <ContainerList
+            key={listScope}
             items={filteredContainers}
             statsMap={statsMap}
             actionInProgress={actionInProgress}
@@ -180,14 +212,15 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
             selectedTag={selectedTag}
             onSelectTag={setSelectedTag}
             isAdmin={effectiveIsAdmin}
-            onOpenImageUpdate={handleOpenImageUpdate}
-            onDeploy={handleTriggerDeploy}
+            onOpenImageUpdate={local && effectiveIsAdmin ? handleOpenImageUpdate : undefined}
+            onDeploy={local ? handleTriggerDeploy : undefined}
             onDelete={handleRequestDelete}
           />
         )}
 
         {filteredContainers.length > 0 && viewMode === 'compose' && (
           <ComposeStackGroup
+            listScope={listScope}
             groups={groups}
             collapsed={collapsed}
             onToggleCollapse={toggleCollapse}
@@ -206,9 +239,11 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
             selectedTag={selectedTag}
             onSelectTag={setSelectedTag}
             isAdmin={effectiveIsAdmin}
-            onOpenComposeConfig={(name) => setComposeConfigProject(name)}
-            onOpenImageUpdate={handleOpenImageUpdate}
-            onDeploy={handleTriggerDeploy}
+            canOpenProject={canOpenProject}
+            onOpenComposeConfig={effectiveIsAdmin && allows('compose.files') ? project => setComposeConfigProject({ project, target: systemId }) : undefined}
+            onStackComplete={() => loadContainers(true)}
+            onOpenImageUpdate={local && effectiveIsAdmin ? handleOpenImageUpdate : undefined}
+            onDeploy={local ? handleTriggerDeploy : undefined}
             onDelete={handleRequestDelete}
           />
         )}
@@ -216,6 +251,7 @@ export const ContainersPage: React.FC<ContainersPageProps> = ({
 
       {/* Modallar ve İşlem Pencereleri (Ayrı Modüler Bileşen) */}
       <ContainersModals
+        canOpenProject={canOpenProject}
         effectiveIsAdmin={effectiveIsAdmin}
         handleInspect={handleInspect}
         pageState={pageState}

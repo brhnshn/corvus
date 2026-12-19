@@ -51,13 +51,13 @@ export const UptimeServiceSelector: React.FC<UptimeServiceSelectorProps> = ({
             selected={statusFilter === 'healthy'}
             onClick={() => onStatusFilterChange('healthy')}
             label={t('uptime.healthy')}
-            dotColor="#34d399"
+            dotColor="var(--status-up)"
           />
           <FilterChip
             selected={statusFilter === 'down'}
             onClick={() => onStatusFilterChange('down')}
             label={t('uptime.down')}
-            dotColor="#f87171"
+            dotColor="var(--status-down)"
           />
         </div>
       </div>
@@ -75,17 +75,17 @@ export const UptimeServiceSelector: React.FC<UptimeServiceSelectorProps> = ({
               onClick={() => onSelectService(s.id)}
               className={`px-3 py-1.5 rounded-[12px] text-xs font-medium border transition-all flex items-center gap-2 cursor-pointer ${
                 isSelected
-                  ? 'bg-white/[0.12] border-white/25 text-[#eceef6] shadow-xs'
-                  : 'bg-white/[0.04] border-white/8 text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08]'
+                  ? 'bg-white/[0.12] border-white/25 text-text-primary shadow-xs'
+                  : 'bg-white/[0.04] border-white/8 text-text-secondary hover:text-text-primary hover:bg-white/[0.08]'
               }`}
             >
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  isHealthy ? 'bg-[#34d399]' : isDown ? 'bg-[#f87171] animate-dot-pulse' : 'bg-[#9ba0b5]'
+                  isHealthy ? 'bg-status-up' : isDown ? 'bg-status-down animate-dot-pulse' : 'bg-text-secondary'
                 }`}
               />
               <span className="font-semibold">{s.name}</span>
-              {s.port && <span className="font-mono text-[10px] text-[#9ba0b5]">:{s.port}</span>}
+              {s.port && <span className="font-mono text-[10px] text-text-secondary">:{s.port}</span>}
             </button>
           );
         })}

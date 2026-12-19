@@ -124,9 +124,17 @@ export const containersApi = {
     return res;
   },
 
-  updateContainerResources: async (id: string, req: import('../types').ContainerResourceUpdateRequest) => {
-    const res = await fetchJson<{ success: boolean; message?: string }>(`/containers/${id}/resources`, {
+  getRemoteResources: (id: string, systemId: string, signal: AbortSignal) =>
+    fetchJson<import('../types').ContainerResourceUpdateRequest>(
+      `/containers/${encodeURIComponent(id)}/resources?systemId=${encodeURIComponent(systemId)}`,
+      { signal, cache: 'no-store', headers: { 'X-System-Id': systemId } }
+    ),
+
+  updateContainerResources: async (id: string, req: import('../types').ContainerResourceUpdateRequest, systemId?: string) => {
+    const target = systemId ? '?systemId=' + encodeURIComponent(systemId) : '';
+    const res = await fetchJson<{ success: boolean; message?: string }>(`/containers/${encodeURIComponent(id)}/resources${target}`, {
       method: 'PATCH',
+      headers: systemId ? { 'X-System-Id': systemId } : undefined,
       body: JSON.stringify(req)
     });
     invalidateCache('/containers');
@@ -153,22 +161,25 @@ export const containersApi = {
     return res;
   },
 
-  getComposeFile: (projectName: string) =>
-    fetchJson<import('../types').ComposeFileDto>(`/compose/${encodeURIComponent(projectName)}/file`),
+  getComposeFile: (projectName: string, systemId: string) =>
+    fetchJson<import('../types').ComposeFileDto>(`/compose/${encodeURIComponent(projectName)}/file`, { headers: { 'X-System-Id': systemId }, cache: 'no-store' }),
 
-  saveComposeFile: async (projectName: string, req: import('../types').SaveComposeFileRequest) => {
-    const res = await fetchJson<{ success: boolean; message?: string }>(`/compose/${encodeURIComponent(projectName)}/file`, {
+  saveComposeFile: async (projectName: string, req: import('../types').SaveComposeFileRequest, systemId: string) => {
+    const res = await fetchJson<{ success: boolean; message?: string; revision?: string }>(`/compose/${encodeURIComponent(projectName)}/file`, {
+      headers: { 'X-System-Id': systemId },
       method: 'PUT',
       body: JSON.stringify(req)
     });
     invalidateCache('/containers');
     invalidateCache('/services');
     invalidateCache('/dashboard');
+    invalidateCache('/compose');
     return res;
   },
 
-  deployCompose: async (projectName: string) => {
+  deployCompose: async (projectName: string, revision: string, systemId: string) => {
     const res = await fetchJson<import('../types').ComposeDeployResult>(`/compose/${encodeURIComponent(projectName)}/deploy`, {
+      headers: { 'X-System-Id': systemId, 'If-Match': `"${revision}"` },
       method: 'POST'
     });
     invalidateCache('/containers');

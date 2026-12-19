@@ -24,7 +24,6 @@ public static partial class ContainersEndpoints
             string systemId = string.IsNullOrWhiteSpace(requestedSystemId) ? "local-host" : requestedSystemId.Trim();
 
             var label = await ResolveContainerLabelAsync(docker, systemId, id);
-            docker.ClearContainerManualStop(id);
 
             if (systemId != "local-host")
             {
@@ -63,7 +62,6 @@ public static partial class ContainersEndpoints
             string systemId = string.IsNullOrWhiteSpace(requestedSystemId) ? "local-host" : requestedSystemId.Trim();
 
             var label = await ResolveContainerLabelAsync(docker, systemId, id);
-            docker.ClearContainerManualStop(id);
 
             if (systemId != "local-host")
             {
@@ -102,7 +100,6 @@ public static partial class ContainersEndpoints
             string systemId = string.IsNullOrWhiteSpace(requestedSystemId) ? "local-host" : requestedSystemId.Trim();
 
             var label = await ResolveContainerLabelAsync(docker, systemId, id);
-            docker.MarkContainerManuallyStopped(id);
 
             if (systemId != "local-host")
             {
@@ -135,7 +132,7 @@ public static partial class ContainersEndpoints
             bool? removeVolumes,
             IDockerService docker,
             ISystemTunnelManager tunnelManager,
-            IActivityLogService? activityLogger,
+            IActivityLogRepository audit,
             IEventBroadcaster? broadcaster,
             HttpContext httpContext,
             CancellationToken ct) =>
@@ -150,28 +147,38 @@ public static partial class ContainersEndpoints
             string systemId = string.IsNullOrWhiteSpace(requestedSystemId) ? "local-host" : requestedSystemId.Trim();
 
             var label = await ResolveContainerLabelAsync(docker, systemId, id);
-            docker.MarkContainerManuallyStopped(id);
-
-            if (systemId != "local-host")
+            var username = httpContext.User.Identity?.Name ?? httpContext.Items["Corvus_User"] as string ?? "system";
+            string operationId = Guid.NewGuid().ToString("N");
+            Task WriteAuditAsync(string action) => audit.InsertAsync(new ActivityLogEntry
             {
-                var rpcResp = await tunnelManager.SendDockerRequestAsync(systemId, new DockerRpcRequest(Action: "delete", ContainerId: id));
-                if (rpcResp.Success)
+                Id = $"{operationId}:{action}", ActorUsername = username, ActionType = action,
+                Category = "container", TargetResource = label, SystemId = systemId
+            });
+
+            await WriteAuditAsync("container_delete_started");
+            bool completed = false;
+            DockerActionResult result;
+            try
+            {
+                if (systemId != "local-host")
                 {
-                    docker.ClearContainerManualStop(id);
-                    var username = httpContext.User.Identity?.Name ?? httpContext.Items["Corvus_User"] as string ?? "system";
-                    activityLogger?.Log(username, "container_delete", "container", label, rpcResp.Message, systemId: systemId);
-                    var payloadJson = JsonSerializer.Serialize(new ContainerDeletedEventPayload(id), CorvusJsonSerializerContext.Default.ContainerDeletedEventPayload);
-                    broadcaster?.Broadcast("container_deleted", payloadJson);
-                    return Results.Ok(new GenericApiResponse(true, rpcResp.Message ?? "Konteyner silindi."));
+                    var rpcResp = await tunnelManager.SendDockerRequestAsync(systemId,
+                        new DockerRpcRequest(Action: "delete", ContainerId: id));
+                    result = new DockerActionResult(rpcResp.Success, rpcResp.Message ?? "", rpcResp.Success ? 200 : 400);
                 }
-                return Results.BadRequest(new GenericApiResponse(false, rpcResp.Message ?? "Konteyner silinemedi."));
+                else
+                {
+                    result = await docker.DeleteContainerAsync(id, force ?? false, removeVolumes ?? false, ct);
+                }
+                completed = result.Success;
+            }
+            finally
+            {
+                await WriteAuditAsync(completed ? "container_delete" : "container_delete_unconfirmed");
             }
 
-            var result = await docker.DeleteContainerAsync(id, force ?? false, removeVolumes ?? false, ct);
-            if (result.Success)
+            if (completed)
             {
-                var username = httpContext.User.Identity?.Name ?? httpContext.Items["Corvus_User"] as string ?? "system";
-                activityLogger?.Log(username, "container_delete", "container", label, result.Message, systemId: systemId);
                 var payloadJson = JsonSerializer.Serialize(new ContainerDeletedEventPayload(id), CorvusJsonSerializerContext.Default.ContainerDeletedEventPayload);
                 broadcaster?.Broadcast("container_deleted", payloadJson);
             }

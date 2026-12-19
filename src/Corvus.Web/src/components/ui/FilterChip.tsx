@@ -20,13 +20,14 @@ export const FilterChip: React.FC<FilterChipProps> = ({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       onClick={onClick}
       className={`
-        shrink-0 h-[30px] px-3 rounded-full border text-xs font-medium inline-flex items-center gap-2 select-none cursor-pointer transition-[transform,background-color,border-color,color] duration-200 active:scale-[0.93]
+        shrink-0 min-h-[30px] max-md:min-h-11 px-3 rounded-full border text-xs font-medium inline-flex items-center gap-2 select-none cursor-pointer transition-[transform,background-color,border-color,color] duration-200
         ${
           selected
-            ? 'bg-[#d5d5dc] text-[#1b1d2a] border-transparent font-semibold shadow-xs'
-            : 'bg-white/[0.06] text-[#eceef6] border-white/10 hover:bg-white/[0.12] hover:border-white/15'
+            ? 'bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold shadow-xs'
+            : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
         }
         ${className}
       `}
@@ -41,7 +42,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({
       {count !== undefined && (
         <span
           className={`text-[11px] not-italic ${
-            selected ? 'text-[#1b1d2a]/80 font-bold' : 'text-[#9ba0b5]'
+            selected ? 'text-current font-bold' : 'text-[var(--text-muted)]'
           }`}
         >
           {count}

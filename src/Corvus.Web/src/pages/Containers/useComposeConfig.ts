@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo } from 'react';
+import { getActiveSystemId } from '../../hooks/activeSystemStore';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { containersApi } from '../../api';
 import type { ComposeFileDto, ComposeDeployResult } from '../../types';
 import { useI18n } from '../../i18n';
@@ -9,9 +10,11 @@ export type EditorTab = 'yaml' | 'env';
 
 interface UseComposeConfigOptions {
   projectName: string;
+  systemId: string;
   isOpen: boolean;
   onSuccess?: () => void;
   isAdmin: boolean;
+  canDeploy?: boolean;
 }
 
 /**
@@ -20,9 +23,11 @@ interface UseComposeConfigOptions {
  */
 export function useComposeConfig({
   projectName,
+  systemId,
   isOpen,
   onSuccess,
-  isAdmin
+  isAdmin,
+  canDeploy = isAdmin
 }: UseComposeConfigOptions) {
   const { t } = useI18n();
   const toast = useToast();
@@ -40,26 +45,37 @@ export function useComposeConfig({
   const [deployResult, setDeployResult] = useState<ComposeDeployResult | null>(null);
   const [showDeployOutput, setShowDeployOutput] = useState(false);
 
+  const deployAllowed = useRef(canDeploy);
+  useEffect(() => { deployAllowed.current = canDeploy; }, [canDeploy]);
+  const epoch = useRef(0);
+  useEffect(() => () => { ++epoch.current; }, [projectName, systemId, isOpen, isAdmin]);
   const loadComposeFile = useCallback(async () => {
+    if (!isAdmin || getActiveSystemId() !== systemId) return;
+    const ticket = ++epoch.current;
+    setComposeData(null);
+    setYamlContent('');
+    setEnvContent('');
     setLoading(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     setDeployResult(null);
     try {
-      const data = await containersApi.getComposeFile(projectName);
+      const data = await containersApi.getComposeFile(projectName, systemId);
+      if (ticket !== epoch.current || getActiveSystemId() !== systemId) return;
       setComposeData(data);
       setYamlContent(data.content || '');
       setEnvContent(data.envContent || '');
       if (data.error) {
-        setErrorMessage(data.error);
+        setErrorMessage(t('inventory.cannotOpen', { name: projectName }));
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('containers.composeNotFound');
+    } catch {
+      if (ticket !== epoch.current) return;
+      const msg = t('inventory.cannotOpen', { name: projectName });
       setErrorMessage(msg);
     } finally {
-      setLoading(false);
+      if (ticket === epoch.current) setLoading(false);
     }
-  }, [projectName, t]);
+  }, [projectName, systemId, isAdmin, t]);
 
   const [prevOpenState, setPrevOpenState] = useState({ isOpen, projectName });
   if (prevOpenState.isOpen !== isOpen || prevOpenState.projectName !== projectName) {
@@ -102,7 +118,8 @@ export function useComposeConfig({
   };
 
   const handleSaveOnly = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !composeData?.revision || systemId !== getActiveSystemId()) return;
+    const ticket = epoch.current;
     if (hasTabWarning) {
       setErrorMessage(t('containers.composeYamlTabWarning'));
       return;
@@ -114,11 +131,14 @@ export function useComposeConfig({
     try {
       const res = await containersApi.saveComposeFile(projectName, {
         content: yamlContent,
-        envContent: envContent,
+        expectedRevision: composeData?.revision,
+        envContent: composeData?.envExists || envContent ? envContent : null,
         restartStack: false
-      });
+      }, systemId);
+      if (ticket !== epoch.current || systemId !== getActiveSystemId()) return;
 
       if (res.success) {
+        setComposeData(prev => prev && ({ ...prev, envExists: !!(prev.envExists || envContent), revision: res.revision }));
         const msg = res.message || t('common.success');
         setSuccessMessage(msg);
         toast.success(msg);
@@ -138,7 +158,8 @@ export function useComposeConfig({
   };
 
   const handleDeploy = async () => {
-    if (!isAdmin) return;
+    if (!canDeploy || !isAdmin || !composeData?.revision || systemId !== getActiveSystemId()) return;
+    const ticket = epoch.current;
     if (hasTabWarning) {
       setErrorMessage(t('containers.composeYamlTabWarning'));
       return;
@@ -154,18 +175,26 @@ export function useComposeConfig({
       // 1. Önce güncel içerikleri kaydet
       const saveRes = await containersApi.saveComposeFile(projectName, {
         content: yamlContent,
-        envContent: envContent,
+        expectedRevision: composeData?.revision,
+        envContent: composeData?.envExists || envContent ? envContent : null,
         restartStack: false
-      });
+      }, systemId);
+      if (ticket !== epoch.current || systemId !== getActiveSystemId()) return;
 
-      if (!saveRes.success) {
+      if (!saveRes.success || !saveRes.revision) {
         setErrorMessage(saveRes.message || t('containers.composeSaveFailed'));
         setDeploying(false);
         return;
       }
 
       // 2. Compose Up dağıtımını başlat
-      const deployRes = await containersApi.deployCompose(projectName);
+      setComposeData(prev => prev && ({ ...prev, envExists: !!(prev.envExists || envContent), revision: saveRes.revision }));
+      if (!deployAllowed.current) {
+        setErrorMessage(t('access.compose'));
+        return;
+      }
+      const deployRes = await containersApi.deployCompose(projectName, saveRes.revision, systemId);
+      if (ticket !== epoch.current || systemId !== getActiveSystemId()) return;
       setDeployResult(deployRes);
 
       if (deployRes.success) {

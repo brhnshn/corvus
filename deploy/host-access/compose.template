@@ -1,0 +1,18 @@
+services:
+  corvus:
+    environment:
+      CORVUS_SYSTEMD_ENABLED: "true"
+      CORVUS_FILE_ROOT: /srv/corvus-files
+      CORVUS_SSH_DIRECTORY: /etc/corvus-ssh
+    networks:
+      default: {}
+      corvus-host:
+        ipv4_address: "@CLIENT@"
+    volumes:
+      - /etc/corvus-host/ssh:/etc/corvus-ssh:ro
+      - /etc/corvus-host/bridge:/usr/bin/systemctl:ro
+      - /etc/corvus-host/bridge:/usr/bin/journalctl:ro
+      - /srv/corvus-files:/srv/corvus-files
+networks:
+  corvus-host:
+    external: true

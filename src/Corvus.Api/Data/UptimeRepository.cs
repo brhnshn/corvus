@@ -5,13 +5,14 @@ namespace Corvus.Api.Data;
 
 public interface IUptimeRepository
 {
+    Task<UptimeSummary> GetSummaryAsync(string serviceId, string range, string? owner = null);
     Task InsertAsync(UptimeCheck check);
-    Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d");
+    Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d", int page = 1, string? owner = null);
     Task<Dictionary<string, double>> Get24hUptimePercentagesAsync();
     Task<Dictionary<string, List<UptimeCheck>>> GetRecentChecksForServicesAsync(IEnumerable<string> serviceIds, int count = 30);
     Task CleanupOldAsync(int retentionDays);
     Task AggregateDailyStatsAsync();
-    Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30);
+    Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30, string? owner = null);
 }
 
 public class UptimeRepository : IUptimeRepository
@@ -35,7 +36,37 @@ public class UptimeRepository : IUptimeRepository
         await conn.ExecuteAsync(sql, check);
     }
 
-    public async Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d")
+    public sealed record CheckCounts(int TotalChecks, int UpChecks);
+
+    public async Task<UptimeSummary> GetSummaryAsync(string serviceId, string range, string? owner = null)
+    {
+        // Whole UTC days for long windows, since compacted days cannot be split exactly.
+        var now = DateTime.UtcNow;
+        var start = range == "24h" ? now.AddHours(-24) : now.Date.AddDays(range == "30d" ? -29 : -6);
+        using var conn = _db.CreateConnection();
+        const string sql = """
+            WITH daily AS (
+                SELECT date, total_checks, up_checks FROM uptime_daily_stats
+                WHERE service_id = @serviceId AND (@owner IS NULL OR EXISTS (
+                SELECT 1 FROM services WHERE id = @serviceId AND missing_since IS NULL
+                  AND COALESCE(NULLIF(system_id, ''), 'local-host') = @owner)) AND date >= @day AND @useDaily = 1
+            ), counts AS (
+                SELECT total_checks, up_checks FROM daily
+                UNION ALL
+                SELECT COUNT(*), SUM(status = 'up') FROM uptime_checks
+                WHERE service_id = @serviceId AND (@owner IS NULL OR EXISTS (
+                SELECT 1 FROM services WHERE id = @serviceId AND missing_since IS NULL
+                  AND COALESCE(NULLIF(system_id, ''), 'local-host') = @owner)) AND checked_at >= @cutoff
+                  AND substr(checked_at, 1, 10) NOT IN (SELECT date FROM daily)
+            )
+            SELECT SUM(total_checks) AS TotalChecks, COALESCE(SUM(up_checks), 0) AS UpChecks FROM counts
+            """;
+        var counts = await conn.QuerySingleAsync<CheckCounts>(sql,
+            new { serviceId, owner, day = start.ToString("yyyy-MM-dd"), cutoff = start.ToString("o"), useDaily = range != "24h" });
+        return new UptimeSummary(counts.TotalChecks, counts.UpChecks, await GetByServiceAsync(serviceId, range, owner: owner));
+    }
+
+    public async Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d", int page = 1, string? owner = null)
     {
         int days = range switch
         {
@@ -53,11 +84,14 @@ public class UptimeRepository : IUptimeRepository
                    status AS Status, response_time_ms AS ResponseTimeMs, error_message AS ErrorMessage,
                    is_transition AS IsTransition
             FROM uptime_checks
-            WHERE service_id = @serviceId AND checked_at >= @cutoff
-            ORDER BY checked_at ASC";
+            WHERE service_id = @serviceId AND (@owner IS NULL OR EXISTS (
+                SELECT 1 FROM services WHERE id = @serviceId AND missing_since IS NULL
+                  AND COALESCE(NULLIF(system_id, ''), 'local-host') = @owner)) AND checked_at >= @cutoff
+            ORDER BY checked_at DESC, id DESC LIMIT 1000 OFFSET @offset";
 
-        var rows = await conn.QueryAsync<UptimeCheck>(sql, new { serviceId, cutoff });
-        return rows.AsList();
+        var rows = (await conn.QueryAsync<UptimeCheck>(sql, new { serviceId, owner, cutoff, offset = (Math.Max(1L, page) - 1) * 1000 })).BufferedList();
+        rows.Reverse();
+        return rows;
     }
 
     public async Task<Dictionary<string, double>> Get24hUptimePercentagesAsync()
@@ -108,39 +142,20 @@ public class UptimeRepository : IUptimeRepository
         }
 
         using var conn = _db.CreateConnection();
-        var sql = @"
-            WITH RankedChecks AS (
-                SELECT id AS Id, service_id AS ServiceId, checked_at AS CheckedAt, 
-                       status AS Status, response_time_ms AS ResponseTimeMs, error_message AS ErrorMessage,
-                       is_transition AS IsTransition,
-                       ROW_NUMBER() OVER (PARTITION BY service_id ORDER BY checked_at DESC) AS rn
-                FROM uptime_checks
-                WHERE service_id IN @idList
-            )
-            SELECT Id, ServiceId, CheckedAt, Status, ResponseTimeMs, ErrorMessage, IsTransition
-            FROM RankedChecks
-            WHERE rn <= @count
-            ORDER BY CheckedAt ASC";
-
-        var rows = await conn.QueryAsync<UptimeCheck>(sql, new { idList, count });
+        const string sql = """
+            SELECT id AS Id, service_id AS ServiceId, checked_at AS CheckedAt,
+                   status AS Status, response_time_ms AS ResponseTimeMs, error_message AS ErrorMessage,
+                   is_transition AS IsTransition
+            FROM uptime_checks WHERE service_id = @id
+            ORDER BY checked_at DESC, id DESC LIMIT @count
+            """;
         var dict = new Dictionary<string, List<UptimeCheck>>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in idList)
         {
-            dict[id] = new List<UptimeCheck>();
+            var rows = (await conn.QueryAsync<UptimeCheck>(sql, new { id, count = Math.Clamp(count, 1, 100) })).BufferedList();
+            rows.Reverse();
+            dict[id] = rows;
         }
-
-        foreach (var check in rows)
-        {
-            if (dict.TryGetValue(check.ServiceId, out var list))
-            {
-                list.Add(check);
-            }
-            else
-            {
-                dict[check.ServiceId] = new List<UptimeCheck> { check };
-            }
-        }
-
         return dict;
     }
 
@@ -167,7 +182,7 @@ public class UptimeRepository : IUptimeRepository
         await conn.ExecuteAsync(sql, new { today });
     }
 
-    public async Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30)
+    public async Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30, string? owner = null)
     {
         int effectiveDays = days > 0 ? days : 30;
         string cutoffDate = DateTime.UtcNow.AddDays(-effectiveDays).ToString("yyyy-MM-dd");
@@ -180,11 +195,13 @@ public class UptimeRepository : IUptimeRepository
                    up_checks AS UpChecks, 
                    avg_response_time_ms AS AvgResponseTimeMs
             FROM uptime_daily_stats
-            WHERE service_id = @serviceId AND date >= @cutoffDate
+            WHERE service_id = @serviceId AND (@owner IS NULL OR EXISTS (
+                SELECT 1 FROM services WHERE id = @serviceId AND missing_since IS NULL
+                  AND COALESCE(NULLIF(system_id, ''), 'local-host') = @owner)) AND date >= @cutoffDate
             ORDER BY date ASC";
 
-        var rows = await conn.QueryAsync<DailyUptimeStat>(sql, new { serviceId, cutoffDate });
-        return rows.AsList();
+        var rows = await conn.QueryAsync<DailyUptimeStat>(sql, new { serviceId, owner, cutoffDate });
+        return rows.BufferedList();
     }
 
     public async Task CleanupOldAsync(int retentionDays)

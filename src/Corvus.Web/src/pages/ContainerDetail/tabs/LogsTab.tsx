@@ -73,14 +73,14 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
       {/* Üst Araç Çubuğu */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <FileText className="w-5 h-5 text-indigo-400" />
-          <h2 className="text-base font-bold text-[#eceef6]">
+          <FileText className="w-5 h-5 text-cloud-200" />
+          <h2 className="text-base font-bold text-text-primary">
             {t('containers.logsTitle')}
           </h2>
-          <span className="text-xs font-mono text-indigo-300 px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20">
+          <span className="text-xs font-mono text-cloud-200 px-2 py-0.5 rounded-full bg-cloud-200/10 border border-cloud-200/20">
             {containerName}
           </span>
-          <span className="text-xs font-mono text-[#9ba0b5] px-2 py-0.5 rounded-full bg-white/[0.04]">
+          <span className="text-xs font-mono text-text-secondary px-2 py-0.5 rounded-full bg-white/[0.04]">
             {t('containers.composeLines', { count: filteredLogs.length })}
           </span>
         </div>
@@ -88,13 +88,13 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
         <div className="flex flex-wrap items-center gap-2">
           {/* Arama Inputu */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#9ba0b5] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-text-secondary absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('common.search')}
-              className="pl-8 pr-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-[#eceef6] placeholder:text-[#9ba0b5] focus:outline-hidden focus:border-indigo-400 w-36 sm:w-44"
+              className="pl-8 pr-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-text-primary placeholder:text-text-secondary focus:outline-hidden focus:border-cloud-200 w-36 sm:w-44"
             />
           </div>
 
@@ -102,7 +102,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
           <select
             value={tail}
             onChange={(e) => setTail(Number(e.target.value))}
-            className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-[#eceef6] focus:outline-hidden cursor-pointer font-mono"
+            className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-text-primary focus:outline-hidden cursor-pointer font-mono"
           >
             <option value={50}>{t('containers.composeLines', { count: 50 })}</option>
             <option value={100}>{t('containers.composeLines', { count: 100 })}</option>
@@ -118,7 +118,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
             className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
               autoRefresh
                 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                : 'bg-white/[0.04] text-[#9ba0b5] border-white/10'
+                : 'bg-white/[0.04] text-text-secondary border-white/10'
             }`}
           >
             {autoRefresh ? `● ${t('containers.tabLogs')}` : `○ ${t('containers.statePaused')}`}
@@ -131,8 +131,8 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
             title={t('containers.autoScrollBottom')}
             className={`p-1.5 rounded-xl border transition-all cursor-pointer ${
               autoScroll
-                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
-                : 'bg-white/[0.04] text-[#9ba0b5] border-white/10'
+                ? 'bg-cloud-200/20 text-cloud-200 border-cloud-200/30'
+                : 'bg-white/[0.04] text-text-secondary border-white/10'
             }`}
           >
             <ArrowDown className="w-4 h-4" />
@@ -144,7 +144,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
             onClick={() => fetchLogs(true)}
             disabled={refreshing}
             title={t('common.refresh')}
-            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#eceef6] border border-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-text-primary border border-white/10 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -153,7 +153,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
           <button
             type="button"
             onClick={handleCopyLogs}
-            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#eceef6] border border-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-text-primary border border-white/10 transition-colors cursor-pointer"
             title={t('containers.copyAllLogs')}
           >
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
@@ -174,11 +174,11 @@ export const LogsTab: React.FC<LogsTabProps> = ({ containerId, containerName }) 
       {/* Log Konsolu Penceresi */}
       <div
         ref={logContainerRef}
-        className="bg-[#0a0c10] border border-white/10 rounded-2xl p-4 font-mono text-xs text-[#e5e7eb] h-[550px] overflow-y-auto no-scrollbar space-y-1 select-text shadow-inner"
+        className="bg-bg-canvas border border-white/10 rounded-2xl p-4 font-mono text-xs text-text-primary h-[550px] overflow-y-auto no-scrollbar space-y-1 select-text shadow-inner"
       >
         {loading && logs.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-[#9ba0b5] gap-2">
-            <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
+          <div className="flex items-center justify-center h-full text-text-secondary gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin text-cloud-200" />
             <span>{t('common.loading')}</span>
           </div>
         ) : filteredLogs.length === 0 ? (

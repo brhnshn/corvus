@@ -78,6 +78,32 @@ public partial class NotificationService : INotificationService
     {
     }
 
+    // Retry only the failed channel. A failed endpoint must not duplicate other deliveries.
+    private async Task<bool> DeliverAsync(Guid eventId, string channel, Func<Task> send, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await send();
+                _logger.LogDebug("Notification {EventId} delivered to {Channel}", eventId, channel);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (ct.IsCancellationRequested) return false;
+                bool transient = ex is TaskCanceledException ||
+                    ex is HttpRequestException http && (http.StatusCode is null or System.Net.HttpStatusCode.TooManyRequests ||
+                                                        (int)http.StatusCode >= 500);
+                _logger.LogWarning("Notification {EventId} to {Channel} failed on attempt {Attempt} ({Type})",
+                    eventId, channel, attempt, ex.GetType().Name);
+                if (!transient || attempt == 3) return false;
+                try { await Task.Delay(TimeSpan.FromSeconds(attempt), ct); }
+                catch (OperationCanceledException) { return false; }
+            }
+        }
+    }
+
     public static bool ValidateWebhookUrl(string? url, bool isTr, out string? errorMessage) =>
         NotificationSecurity.ValidateWebhookUrl(url, isTr, out errorMessage);
 

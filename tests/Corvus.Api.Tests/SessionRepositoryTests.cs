@@ -115,16 +115,7 @@ public class SessionRepositoryTests
 
         // 1. Birinci container örneğinde oturum oluştur
         var authInstance1 = new AuthService(userRepo, settingsRepo, config, sessionRepo);
-        string token = authInstance1.GenerateSessionToken("testadmin");
-
-        // DB'ye yazılmasını garantilemek için GetSession kontrolü yap
-        // (GenerateSessionToken arka planda veya senkron yazıyor)
-        for (int i = 0; i < 10; i++)
-        {
-            var (exists, _, _) = await sessionRepo.GetSessionAsync(token);
-            if (exists) break;
-            await Task.Delay(50);
-        }
+        string token = await authInstance1.GenerateSessionTokenAsync("testadmin");
 
         var (dbExists, dbUser, _) = await sessionRepo.GetSessionAsync(token);
         Assert.True(dbExists);
@@ -134,22 +125,15 @@ public class SessionRepositoryTests
         var authInstance2 = new AuthService(userRepo, settingsRepo, config, sessionRepo);
 
         // Yeni instance RAM'inde henüz token yok, SQLite fallback ile validate edilmeli
-        var (isValid, validatedUser) = authInstance2.ValidateSessionToken(token);
+        var (isValid, validatedUser) = await authInstance2.ValidateSessionTokenAsync(token);
 
         Assert.True(isValid);
         Assert.Equal("testadmin", validatedUser);
 
         // 3. Çıkış yapıldığında oturum silinmeli
-        authInstance2.InvalidateSessionToken(token);
+        await authInstance2.InvalidateSessionTokenAsync(token);
 
-        for (int i = 0; i < 10; i++)
-        {
-            var (exists, _, _) = await sessionRepo.GetSessionAsync(token);
-            if (!exists) break;
-            await Task.Delay(50);
-        }
-
-        var (afterLogoutValid, _) = authInstance2.ValidateSessionToken(token);
+        var (afterLogoutValid, _) = await authInstance2.ValidateSessionTokenAsync(token);
         Assert.False(afterLogoutValid);
     }
 }

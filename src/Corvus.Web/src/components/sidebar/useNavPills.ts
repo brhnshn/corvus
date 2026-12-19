@@ -10,15 +10,25 @@ export function useNavPills(currentPage: PageId, sidebarWidth: number) {
   const updateActivePill = useCallback(() => {
     if (!navRef.current) return;
     const activeBtn = navRef.current.querySelector<HTMLButtonElement>(`button[data-nav="${currentPage}"]`);
-    if (activeBtn) {
-      setActivePill({ top: activeBtn.offsetTop, opacity: 1 });
-    } else {
-      setActivePill((prev) => ({ ...prev, opacity: 0 }));
+    const top = activeBtn?.offsetTop ?? 0;
+    const opacity = activeBtn?.offsetHeight ? 1 : 0;
+    const nav = navRef.current;
+    if (activeBtn && nav.clientHeight) {
+      const bottom = top + activeBtn.offsetHeight;
+      if (top < nav.scrollTop) nav.scrollTop = top;
+      else if (bottom > nav.scrollTop + nav.clientHeight) nav.scrollTop = bottom - nav.clientHeight;
     }
+    setActivePill(prev => prev.top === top && prev.opacity === opacity ? prev : { top, opacity });
   }, [currentPage]);
 
   useEffect(() => {
     updateActivePill();
+    // The sidebar may start hidden and become visible without a route change.
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateActivePill);
+    observer.observe(nav);
+    return () => observer.disconnect();
   }, [updateActivePill, sidebarWidth]);
 
   const handleMouseEnterButton = (e: React.MouseEvent<HTMLButtonElement>) => {

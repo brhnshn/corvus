@@ -16,6 +16,7 @@ import { Modal } from '../../components/ui/Modal';
 import { useSystemPrune } from './useSystemPrune';
 
 interface SystemPruneModalProps {
+  target: string;
   isOpen?: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -23,6 +24,7 @@ interface SystemPruneModalProps {
 
 export const SystemPruneModal: React.FC<SystemPruneModalProps> = ({
   isOpen = true,
+  target,
   onClose,
   onSuccess
 }) => {
@@ -64,7 +66,7 @@ export const SystemPruneModal: React.FC<SystemPruneModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={t('containers.pruneTitle')}
+      title={t("containers.pruneTitle") + " · " + target}
       subtitle={t('containers.pruneSubtitle')}
       icon={<Trash2 className="w-5 h-5 text-[var(--status-down)]" />}
       maxWidth="max-w-2xl"
@@ -80,11 +82,11 @@ export const SystemPruneModal: React.FC<SystemPruneModalProps> = ({
           {/* 1. Aşama: Yükleniyor Ekranı */}
           {isLoadingDf && !result && (
             <div className="py-14 text-center space-y-3">
-              <Loader2 className="w-8 h-8 text-[#d5d5dc] animate-spin mx-auto" />
-              <div className="text-sm font-semibold text-[#eceef6]">
+              <Loader2 className="w-8 h-8 text-cloud-200 animate-spin mx-auto" />
+              <div className="text-sm font-semibold text-text-primary">
                 {t('containers.scanningDiskUsage')}
               </div>
-              <p className="text-xs text-[#9ba0b5]">
+              <p className="text-xs text-text-secondary">
                 {t('containers.scanningDiskUsageDesc')}
               </p>
             </div>

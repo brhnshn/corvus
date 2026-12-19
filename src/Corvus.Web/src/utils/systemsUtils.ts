@@ -52,43 +52,43 @@ export function getSystemStatusTheme(status: SystemStatus): {
   switch (status) {
     case 'online':
       return {
-        dotColor: 'bg-[#34d399]',
-        textColor: 'text-[#34d399]',
-        badgeBg: 'bg-[#34d399]/10',
-        badgeBorder: 'border-[#34d399]/20'
+        dotColor: 'bg-status-up',
+        textColor: 'text-status-up',
+        badgeBg: 'bg-status-up/10',
+        badgeBorder: 'border-status-up/20'
       };
     case 'degraded':
       return {
-        dotColor: 'bg-[#fbbf24]',
-        textColor: 'text-[#fbbf24]',
-        badgeBg: 'bg-[#fbbf24]/10',
-        badgeBorder: 'border-[#fbbf24]/20'
+        dotColor: 'bg-status-warn',
+        textColor: 'text-status-warn',
+        badgeBg: 'bg-status-warn/10',
+        badgeBorder: 'border-status-warn/20'
       };
     case 'offline':
       return {
-        dotColor: 'bg-[#f87171]',
-        textColor: 'text-[#f87171]',
-        badgeBg: 'bg-[#f87171]/10',
-        badgeBorder: 'border-[#f87171]/20'
+        dotColor: 'bg-status-down',
+        textColor: 'text-status-down',
+        badgeBg: 'bg-status-down/10',
+        badgeBorder: 'border-status-down/20'
       };
     case 'pending':
       return {
-        dotColor: 'bg-[#fbbf24]',
-        textColor: 'text-[#fbbf24]',
-        badgeBg: 'bg-[#fbbf24]/10',
-        badgeBorder: 'border-[#fbbf24]/20'
+        dotColor: 'bg-status-warn',
+        textColor: 'text-status-warn',
+        badgeBg: 'bg-status-warn/10',
+        badgeBorder: 'border-status-warn/20'
       };
     case 'paused':
       return {
-        dotColor: 'bg-[#9ba0b5]',
-        textColor: 'text-[#9ba0b5]',
+        dotColor: 'bg-text-secondary',
+        textColor: 'text-text-secondary',
         badgeBg: 'bg-white/10',
         badgeBorder: 'border-white/15'
       };
     default:
       return {
-        dotColor: 'bg-[#d5d5dc]',
-        textColor: 'text-[#d5d5dc]',
+        dotColor: 'bg-cloud-200',
+        textColor: 'text-cloud-200',
         badgeBg: 'bg-white/10',
         badgeBorder: 'border-white/15'
       };

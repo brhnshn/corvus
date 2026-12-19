@@ -1,3 +1,9 @@
+import { pageVisible, useToolScope } from '../../hooks/useToolScope';
+import { FolderOpen } from 'lucide-react';
+import { Workflow } from 'lucide-react';
+import { ArchiveRestore } from 'lucide-react';
+import { MonitorCog } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -34,6 +40,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   activeSystemStatus = null,
 }) => {
   const { t } = useI18n();
+  const scope = useToolScope();
 
   const {
     navRef,
@@ -51,6 +58,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     { id: 'metrics', label: t('nav.metrics'), icon: Activity },
     { id: 'uptime', label: t('nav.uptime'), icon: Clock },
     { id: 'activity', label: t('nav.activity'), icon: History },
+    { id: 'terminal', label: t('nav.terminal'), icon: SquareTerminal },
+    { id: 'system', label: t('nav.system'), icon: MonitorCog },
+    { id: 'backups', label: t('nav.backups'), icon: ArchiveRestore },
+    { id: 'automation', label: t('nav.automation'), icon: Workflow },
+    { id: 'files', label: t('nav.files'), icon: FolderOpen },
   ] as const;
 
   return (
@@ -78,10 +90,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       />
 
       {/* Fleet Section */}
-      <div className="nav-section-title">{t('nav.allSystems')}</div>
       <button
         type="button"
         data-nav="systems"
+        aria-current={currentPage === 'systems' ? 'page' : undefined}
         onClick={() => onSelectPage('systems')}
         onMouseEnter={handleMouseEnterButton}
         className={`nav-btn ${currentPage === 'systems' ? 'active' : ''}`}
@@ -98,11 +110,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         <button
           type="button"
           onClick={() => onSelectPage('systems')}
-          className="text-[10px] text-[var(--cloud-300)] hover:text-[var(--cloud-100)] flex items-center gap-1 normal-case tracking-normal transition-colors cursor-pointer"
+          className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--cloud-100)] flex items-center gap-1 normal-case tracking-normal transition-colors cursor-pointer"
           title={t('nav.switchSystem')}
         >
           <ArrowLeftRight className="w-2.5 h-2.5" />
-          <span>{t('common.actions')}</span>
+          <span>{t('nav.changeSystem')}</span>
         </button>
       </div>
 
@@ -116,16 +128,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         >
           <span className="flex items-center gap-2 min-w-0">
             <StatusDot status={systemStatusToDot(activeSystemStatus)} size={6} />
-            <span className="font-mono text-xs font-semibold truncate text-[var(--cloud-100)]">{activeSystemName}</span>
-          </span>
-          <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--text-muted)] bg-[var(--bg-card)] border border-[var(--border-hairline)] px-1.5 py-0.5 rounded">
-            Node
+            <span className="text-[13px] font-semibold truncate text-[var(--cloud-100)]">{activeSystemName}</span>
           </span>
         </button>
       </div>
 
       {/* Node Child Items */}
-      {navItems.map((item) => {
+      {navItems.filter(item => pageVisible(item.id, scope)).map((item) => {
         const Icon = item.icon;
         const isActive = currentPage === item.id;
         return (
@@ -133,6 +142,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             key={item.id}
             type="button"
             data-nav={item.id}
+            aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelectPage(item.id)}
             onMouseEnter={handleMouseEnterButton}
             className={`nav-btn pl-4 ${isActive ? 'active' : ''}`}
@@ -150,6 +160,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       <button
         type="button"
         data-nav="settings"
+        aria-current={currentPage === 'settings' ? 'page' : undefined}
         onClick={() => onSelectPage('settings')}
         onMouseEnter={handleMouseEnterButton}
         className={`nav-btn ${currentPage === 'settings' ? 'active' : ''}`}

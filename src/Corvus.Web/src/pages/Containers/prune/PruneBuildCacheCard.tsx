@@ -28,14 +28,14 @@ export const PruneBuildCacheCard: React.FC<PruneBuildCacheCardProps> = ({
       }`}
     >
       <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-xl bg-white/[0.06] text-[#eceef6] border border-white/10">
+        <div className="p-2.5 rounded-xl bg-white/[0.06] text-text-primary border border-white/10">
           <Cpu className="w-5 h-5" />
         </div>
         <div>
-          <div className="text-sm font-semibold text-[#eceef6]">
+          <div className="text-sm font-semibold text-text-primary">
             {t('containers.pruneBuildCacheTitle')}
           </div>
-          <div className="text-xs text-[#9ba0b5] mt-0.5">
+          <div className="text-xs text-text-secondary mt-0.5">
             {cacheEntries.length} {t('containers.cacheEntriesFound')}
           </div>
         </div>
@@ -46,7 +46,7 @@ export const PruneBuildCacheCard: React.FC<PruneBuildCacheCardProps> = ({
           <div className="text-sm font-bold font-mono text-emerald-400">
             {formatBytes(totalCacheSize)}
           </div>
-          <div className="text-[10px] text-[#9ba0b5]">
+          <div className="text-[10px] text-text-secondary">
             {t('containers.pruneColReclaimable')}
           </div>
         </div>
@@ -58,7 +58,7 @@ export const PruneBuildCacheCard: React.FC<PruneBuildCacheCardProps> = ({
             e.stopPropagation();
             onToggle(e.target.checked);
           }}
-          className="w-4 h-4 rounded border-white/20 bg-white/5 text-[#eceef6] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+          className="w-4 h-4 rounded border-white/20 bg-white/5 text-text-primary focus:ring-0 focus:ring-offset-0 cursor-pointer"
         />
       </div>
     </div>

@@ -12,6 +12,10 @@ namespace Corvus.Api.Endpoints;
 // Tünel üzerinden uzak Docker konteyner listeleme, eylem ve log uç noktaları
 public static partial class SystemsEndpoints
 {
+    internal static IResult InventoryResult(IReadOnlyList<SystemContainerCacheEntity> inventory) =>
+        TypedResults.Json(inventory as List<SystemContainerCacheEntity> ?? inventory.ToList(),
+            CorvusJsonSerializerContext.Default.ListSystemContainerCacheEntity);
+
     private static void MapSystemContainerEndpoints(RouteGroupBuilder group)
     {
         // 8. Remote Containers List
@@ -20,12 +24,8 @@ public static partial class SystemsEndpoints
             ISystemRepository repo,
             ITelemetryRingBuffer ringBuffer) =>
         {
-            var containers = ringBuffer.GetCachedContainers(id);
-            if (containers.Count == 0)
-            {
-                containers = await repo.GetCachedContainersAsync(id);
-            }
-            return Results.Json(containers, CorvusJsonSerializerContext.Default.ListSystemContainerCacheEntity);
+            var containers = ringBuffer.GetInventory(id) ?? await repo.GetCachedContainersAsync(id);
+            return InventoryResult(containers);
         });
 
         // 9. Docker Container Actions: start | stop | restart | delete
@@ -39,15 +39,6 @@ public static partial class SystemsEndpoints
             if (action is not ("start" or "stop" or "restart" or "delete"))
             {
                 return Results.BadRequest(new GenericApiResponse(false, "Geçersiz konteyner eylemi."));
-            }
-
-            if (action is "stop" or "delete")
-            {
-                dockerService.MarkContainerManuallyStopped(cid);
-            }
-            else if (action is "start" or "restart")
-            {
-                dockerService.ClearContainerManualStop(cid);
             }
 
             if (id == "local-host")

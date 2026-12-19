@@ -14,7 +14,7 @@ interface ResourceLimitsCpuMemoryFieldsProps {
 const presetClass = (isActive: boolean) =>
   `px-2 py-0.5 text-[10px] font-mono rounded-lg border transition-colors cursor-pointer ${
     isActive
-      ? 'bg-white text-black font-bold border-white'
+      ? 'bg-cloud-200 text-[var(--on-action)] font-bold border-white'
       : 'bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:text-[var(--text-primary)]'
   }`;
 
@@ -80,7 +80,7 @@ export const ResourceLimitsCpuMemoryFields: React.FC<ResourceLimitsCpuMemoryFiel
       {/* Memory Limit */}
       <div className="p-4 surface rounded-2xl border border-[var(--border-hairline)] space-y-2.5">
         <div className="flex items-center gap-2">
-          <HardDrive className="w-4 h-4 text-purple-400" />
+          <HardDrive className="w-4 h-4 text-cloud-200" />
           <label htmlFor="resource-modal-memory" className="text-xs font-bold text-[var(--text-primary)]">
             {t('containers.memoryLimitLabel')}
           </label>
@@ -94,7 +94,7 @@ export const ResourceLimitsCpuMemoryFields: React.FC<ResourceLimitsCpuMemoryFiel
           disabled={saving}
           onChange={(e) => onMemoryMbChange(e.target.value)}
           placeholder={`0 (${t('containers.unlimited')})`}
-          className="w-full px-3.5 py-2 text-xs font-mono bg-white/[0.04] border border-[var(--border-hairline)] hover:border-white/20 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-purple-400 transition-colors disabled:opacity-50"
+          className="w-full px-3.5 py-2 text-xs font-mono bg-white/[0.04] border border-[var(--border-hairline)] hover:border-white/20 rounded-xl text-[var(--text-primary)] focus:outline-none focus:border-cloud-200 transition-colors disabled:opacity-50"
         />
         <p className="text-[11px] text-[var(--text-secondary)]">
           {t('containers.memoryLimitHelp')}

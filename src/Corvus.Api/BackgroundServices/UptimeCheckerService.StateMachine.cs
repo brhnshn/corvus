@@ -51,7 +51,6 @@ public partial class UptimeCheckerService
             }
 
             // Kontrollü eşzamanlılık (DNS ve soket tükenmesini engellemek için)
-            var checkResults = new ConcurrentBag<(Service Service, UptimeCheck? Check, SslInfoHolder? Ssl)>();
             var parallelOptions = new ParallelOptions
             {
                 MaxDegreeOfParallelism = 6,
@@ -64,8 +63,33 @@ public partial class UptimeCheckerService
                 // sonuçlarını da kaybettirmesin: hata o servise yalıtılır, bu turda atlanır
                 try
                 {
-                    var res = await CheckSingleServiceAsync(s, ct);
-                    checkResults.Add(res);
+                    var (_, check, sslHolder) = await CheckSingleServiceAsync(s, ct);
+                    if (check == null) return;
+
+
+                    // Durum değişimi (transition) kontrolü:
+                    // Bir servisin durumu değiştiğinde (örn. up -> down, down -> up) veya status == "down" olduğunda check.IsTransition = true
+                    bool hasPrevious = _previousStatus.TryGetValue(s.Id, out var prevStatus);
+                    bool statusChanged = !hasPrevious || !string.Equals(prevStatus, check.Status, StringComparison.OrdinalIgnoreCase);
+
+                    if (statusChanged || check.Status == "down")
+                    {
+                        check.IsTransition = true;
+                    }
+                    await uptimeRepo.InsertAsync(check);
+                    _previousStatus[s.Id] = check.Status;
+                    await ProcessSslInfoAsync(s, sslHolder, servicesRepo, notifService, stoppingToken);
+
+                    string? targetUrl = !string.IsNullOrWhiteSpace(s.HealthCheckUrl) ? s.HealthCheckUrl : s.Url;
+
+                    if (check.Status == "down")
+                    {
+                        await ApplyDownResultAsync(s, check, targetUrl, alertThreshold, now, servicesRepo, notifService, stoppingToken);
+                    }
+                    else if (check.Status == "up")
+                    {
+                        await ApplyUpResultAsync(s, targetUrl, now, servicesRepo, notifService, stoppingToken);
+                    }
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -73,37 +97,6 @@ public partial class UptimeCheckerService
                         SecuritySanitizer.SanitizeLog(s.Id));
                 }
             });
-
-            foreach (var (s, check, sslHolder) in checkResults)
-            {
-                if (check == null) continue;
-
-                await ProcessSslInfoAsync(s, sslHolder, servicesRepo, notifService, stoppingToken);
-
-                // Durum değişimi (transition) kontrolü:
-                // Bir servisin durumu değiştiğinde (örn. up -> down, down -> up) veya status == "down" olduğunda check.IsTransition = true
-                bool hasPrevious = _previousStatus.TryGetValue(s.Id, out var prevStatus);
-                bool statusChanged = !hasPrevious || !string.Equals(prevStatus, check.Status, StringComparison.OrdinalIgnoreCase);
-
-                if (statusChanged || check.Status == "down")
-                {
-                    check.IsTransition = true;
-                }
-                _previousStatus[s.Id] = check.Status;
-
-                await uptimeRepo.InsertAsync(check);
-
-                string? targetUrl = !string.IsNullOrWhiteSpace(s.HealthCheckUrl) ? s.HealthCheckUrl : s.Url;
-
-                if (check.Status == "down")
-                {
-                    await ApplyDownResultAsync(s, check, targetUrl, alertThreshold, now, servicesRepo, notifService, stoppingToken);
-                }
-                else if (check.Status == "up")
-                {
-                    await ApplyUpResultAsync(s, targetUrl, now, servicesRepo, notifService, stoppingToken);
-                }
-            }
         }
     }
 
@@ -210,7 +203,15 @@ public partial class UptimeCheckerService
             {
                 if (_alertedDown.TryAdd(s.Id, true))
                 {
-                    _ = notifService.DispatchServiceAlertAsync(s.Name, targetUrl ?? $"Port:{s.Port}", isDown: true, check.ErrorMessage, stoppingToken);
+                    try
+                    {
+                        await notifService.DispatchServiceAlertAsync(s.Name, targetUrl ?? $"Port:{s.Port}", true, check.ErrorMessage, stoppingToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _alertedDown.TryRemove(s.Id, out _);
+                        _logger.LogWarning(ex, "Outage alert pending for {ServiceId}", s.Id);
+                    }
                 }
             }
 
@@ -263,8 +264,8 @@ public partial class UptimeCheckerService
             }
         }
 
-        _eventBroadcaster.Broadcast("service_status_changed", $"{{\"id\":\"{s.Id}\",\"status\":\"healthy\"}}");
         await servicesRepo.UpdateStatusAsync(s.Id, "healthy");
+        _eventBroadcaster.Broadcast("service_status_changed", $"{{\"id\":\"{s.Id}\",\"status\":\"healthy\"}}");
         s.Status = "healthy";
     }
 }

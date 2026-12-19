@@ -70,24 +70,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
   };
 
   return (
-    <div className="min-h-screen bg-[#0d0e15] text-[#eceef6] flex flex-col justify-center items-center p-4 sm:p-6 select-none overflow-y-auto relative animate-rv">
+    <div className="h-dvh bg-bg-canvas text-text-primary flex flex-col items-center px-4 pt-16 pb-6 sm:px-6 select-none overflow-y-auto relative animate-rv">
       <div className="absolute top-4 right-4 z-10">
         <LanguageSwitch variant="compact" />
       </div>
 
-      <div className="w-full max-w-md surface rounded-[24px] p-6 sm:p-8 border border-white/10 shadow-2xl my-auto">
+      <div className="w-full max-w-md card p-6 sm:p-8 border border-white/10 shadow-2xl my-auto">
         {/* Brand Header */}
         <div className="flex flex-col items-center mb-6">
-          <img 
-            src="/logo_transparent.png" 
-            alt="Corvus" 
+          <img
+            src="/logo_transparent.png"
+            alt="Corvus"
             className="w-14 h-14 object-contain mb-2.5"
             onError={(e) => {
               (e.target as HTMLElement).style.display = 'none';
             }}
           />
-          <h1 className="text-2xl font-bold tracking-tight text-[#eceef6]">CORVUS</h1>
-          <p className="text-[11px] text-[#9ba0b5] tracking-widest font-mono uppercase mt-0.5">
+          <h1 className="text-2xl font-bold tracking-tight text-text-primary">Corvus</h1>
+          <p className="text-[11px] text-text-secondary tracking-widest font-mono uppercase mt-0.5">
             {isFirstSetup && isRegisterMode ? t('auth.brandSubtitleSetup') : t('auth.brandSubtitleMain')}
           </p>
         </div>
@@ -99,9 +99,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
               type="button"
               onClick={() => { setIsRegisterMode(false); setError(null); }}
               className={`py-1.5 text-xs font-semibold rounded-[16px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                !isRegisterMode 
-                  ? 'bg-[#d5d5dc] text-[#1b1d2a] shadow-xs' 
-                  : 'text-[#9ba0b5] hover:text-[#eceef6]'
+                !isRegisterMode
+                  ? 'bg-cloud-200 text-bg-active shadow-xs'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
@@ -111,9 +111,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
               type="button"
               onClick={() => { setIsRegisterMode(true); setError(null); }}
               className={`py-1.5 text-xs font-semibold rounded-[16px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                isRegisterMode 
-                  ? 'bg-[#d5d5dc] text-[#1b1d2a] shadow-xs' 
-                  : 'text-[#9ba0b5] hover:text-[#eceef6]'
+                isRegisterMode
+                  ? 'bg-cloud-200 text-bg-active shadow-xs'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -124,14 +124,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
 
         {/* Bildirimler */}
         {error && (
-          <div className="mb-4 p-3 rounded-[12px] bg-[#f87171]/15 border border-[#f87171]/30 text-[#f87171] text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-[12px] bg-status-down/15 border border-status-down/30 text-status-down text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="mb-4 p-3 rounded-[12px] bg-[#34d399]/15 border border-[#34d399]/30 text-[#34d399] text-xs flex items-center gap-2">
+          <div className="mb-4 p-3 rounded-[12px] bg-status-up/15 border border-status-up/30 text-status-up text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{successMsg}</span>
           </div>
@@ -140,11 +140,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-[11px] font-semibold text-[#9ba0b5] mb-1.5 tracking-wider uppercase font-mono">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5 tracking-wider uppercase font-mono">
               {t('auth.usernameLabel')}
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9ba0b5]">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
                 <User className="w-4 h-4" />
               </div>
               <input
@@ -155,17 +155,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder={t('auth.usernamePlaceholder')}
-                className="w-full pl-10 pr-4 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-[#eceef6] placeholder:text-[#9ba0b5]/40 focus:outline-none focus:border-[#d5d5dc] transition-colors"
+                className="w-full pl-10 pr-4 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-text-primary placeholder:text-text-secondary/40 focus:outline-none focus:border-cloud-200 transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#9ba0b5] mb-1.5 tracking-wider uppercase font-mono">
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1.5 tracking-wider uppercase font-mono">
               {t('auth.passwordLabel')}
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9ba0b5]">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
                 <Lock className="w-4 h-4" />
               </div>
               <input
@@ -175,12 +175,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-10 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-[#eceef6] placeholder:text-[#9ba0b5]/40 focus:outline-none focus:border-[#d5d5dc] transition-colors"
+                className="w-full pl-10 pr-10 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-text-primary placeholder:text-text-secondary/40 focus:outline-none focus:border-cloud-200 transition-colors"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-[#9ba0b5] hover:text-[#eceef6] transition-colors focus:outline-none cursor-pointer"
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-text-secondary hover:text-text-primary transition-colors focus:outline-none cursor-pointer"
                 tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -190,11 +190,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
 
           {isRegisterMode && (
             <div>
-              <label className="block text-[11px] font-semibold text-[#9ba0b5] mb-1.5 tracking-wider uppercase font-mono">
+              <label className="block text-[11px] font-semibold text-text-secondary mb-1.5 tracking-wider uppercase font-mono">
                 {t('auth.confirmPasswordLabel')}
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#9ba0b5]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
                   <Lock className="w-4 h-4" />
                 </div>
                 <input
@@ -204,12 +204,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-[#eceef6] placeholder:text-[#9ba0b5]/40 focus:outline-none focus:border-[#d5d5dc] transition-colors"
+                  className="w-full pl-10 pr-10 py-2.5 bg-white/[0.04] border border-white/10 rounded-[12px] text-xs text-text-primary placeholder:text-text-secondary/40 focus:outline-none focus:border-cloud-200 transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-[#9ba0b5] hover:text-[#eceef6] transition-colors focus:outline-none cursor-pointer"
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-text-secondary hover:text-text-primary transition-colors focus:outline-none cursor-pointer"
                   tabIndex={-1}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -240,7 +240,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
                 setIsRegisterMode(!isRegisterMode);
                 setError(null);
               }}
-              className="text-xs text-[#9ba0b5] hover:text-[#eceef6] transition-colors cursor-pointer underline decoration-dotted"
+              className="text-xs text-text-secondary hover:text-text-primary transition-colors cursor-pointer underline decoration-dotted"
             >
               {isRegisterMode ? t('auth.envLoginSwitch') : t('auth.envRegisterSwitch')}
             </button>
@@ -250,15 +250,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({ authStatus, onAuthSuccess })
         {/* Footer note */}
         {(isFirstSetup || !authStatus.registrationEnabled) && (
           <div className="mt-5 pt-3.5 border-t border-white/10 text-center">
-            <p className="text-[11px] text-[#9ba0b5]/80 font-mono flex items-center justify-center gap-1.5">
+            <p className="text-[11px] text-text-secondary/80 font-mono flex items-center justify-center gap-1.5">
               {isFirstSetup ? (
                 <>
-                  <Info className="w-3.5 h-3.5 text-[#9ba0b5] shrink-0" />
+                  <Info className="w-3.5 h-3.5 text-text-secondary shrink-0" />
                   <span>{t('auth.firstUserHint')}</span>
                 </>
               ) : (
                 <>
-                  <Lock className="w-3.5 h-3.5 text-[#9ba0b5] shrink-0" />
+                  <Lock className="w-3.5 h-3.5 text-text-secondary shrink-0" />
                   <span>{t('auth.regDisabledHint')}</span>
                 </>
               )}

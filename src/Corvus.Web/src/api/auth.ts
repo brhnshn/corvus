@@ -22,11 +22,14 @@ export const authApi = {
     return res;
   },
 
-  toggleRegistration: (enabled: boolean) => 
-    fetchJson<{ success: boolean; message?: string }>('/auth/toggle-registration', {
+  toggleRegistration: async (enabled: boolean) => {
+    const result = await fetchJson<{ success: boolean; message?: string }>('/auth/toggle-registration', {
       method: 'POST',
       body: JSON.stringify({ enabled })
-    }),
+    });
+    invalidateCache('/settings');
+    return result;
+  },
 
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
     fetchJson<{ success: boolean; message?: string }>('/auth/change-password', {

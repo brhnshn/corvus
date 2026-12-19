@@ -2,6 +2,11 @@ namespace Corvus.Api.Models;
 
 public class AlertRule
 {
+    public bool IsSupported() =>
+        TargetType == "system" && (string.IsNullOrEmpty(TargetId) || TargetId == "local-host") &&
+        Metric is "cpu" or "memory" or "ram" or "disk" && Operator is "gt" or "lt" &&
+        ThresholdValue is >= 0 and <= 100;
+
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string TargetType { get; set; } = "system"; // system, container

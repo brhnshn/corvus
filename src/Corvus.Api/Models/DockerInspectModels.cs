@@ -8,6 +8,9 @@ public class DockerContainerInspectInfo
     [JsonPropertyName("Id")]
     public string Id { get; set; } = string.Empty;
 
+    [JsonPropertyName("RestartCount")]
+    public int RestartCount { get; set; }
+
     [JsonPropertyName("Created")]
     public string? Created { get; set; }
 
@@ -41,6 +44,36 @@ public class DockerContainerInspectInfo
 
 public class DockerContainerConfig
 {
+    [JsonPropertyName("Healthcheck")]
+    public JsonElement? Healthcheck { get; set; }
+
+    [JsonPropertyName("ExposedPorts")]
+    public JsonElement? ExposedPorts { get; set; }
+
+    [JsonPropertyName("StopSignal")]
+    public JsonElement? StopSignal { get; set; }
+
+    [JsonPropertyName("StopTimeout")]
+    public JsonElement? StopTimeout { get; set; }
+
+    [JsonPropertyName("Tty")]
+    public JsonElement? Tty { get; set; }
+
+    [JsonPropertyName("OpenStdin")]
+    public JsonElement? OpenStdin { get; set; }
+
+    [JsonPropertyName("StdinOnce")]
+    public JsonElement? StdinOnce { get; set; }
+
+    [JsonPropertyName("AttachStdin")]
+    public JsonElement? AttachStdin { get; set; }
+
+    [JsonPropertyName("AttachStdout")]
+    public JsonElement? AttachStdout { get; set; }
+
+    [JsonPropertyName("AttachStderr")]
+    public JsonElement? AttachStderr { get; set; }
+
     [JsonPropertyName("Image")]
     public string? Image { get; set; }
 
@@ -104,6 +137,99 @@ public class DockerContainerState
 
 public class DockerHostConfig
 {
+    [JsonPropertyName("ExtraHosts")]
+    public JsonElement? ExtraHosts { get; set; }
+
+    [JsonPropertyName("Dns")]
+    public JsonElement? Dns { get; set; }
+
+    [JsonPropertyName("DnsOptions")]
+    public JsonElement? DnsOptions { get; set; }
+
+    [JsonPropertyName("DnsSearch")]
+    public JsonElement? DnsSearch { get; set; }
+
+    [JsonPropertyName("Devices")]
+    public JsonElement? Devices { get; set; }
+
+    [JsonPropertyName("DeviceRequests")]
+    public JsonElement? DeviceRequests { get; set; }
+
+    [JsonPropertyName("DeviceCgroupRules")]
+    public JsonElement? DeviceCgroupRules { get; set; }
+
+    [JsonPropertyName("ReadonlyRootfs")]
+    public JsonElement? ReadonlyRootfs { get; set; }
+
+    [JsonPropertyName("CapAdd")]
+    public JsonElement? CapAdd { get; set; }
+
+    [JsonPropertyName("CapDrop")]
+    public JsonElement? CapDrop { get; set; }
+
+    [JsonPropertyName("SecurityOpt")]
+    public JsonElement? SecurityOpt { get; set; }
+
+    [JsonPropertyName("Privileged")]
+    public JsonElement? Privileged { get; set; }
+
+    [JsonPropertyName("PidMode")]
+    public JsonElement? PidMode { get; set; }
+
+    [JsonPropertyName("IpcMode")]
+    public JsonElement? IpcMode { get; set; }
+
+    [JsonPropertyName("UsernsMode")]
+    public JsonElement? UsernsMode { get; set; }
+
+    [JsonPropertyName("UTSMode")]
+    public JsonElement? UTSMode { get; set; }
+
+    [JsonPropertyName("CgroupnsMode")]
+    public JsonElement? CgroupnsMode { get; set; }
+
+    [JsonPropertyName("Sysctls")]
+    public JsonElement? Sysctls { get; set; }
+
+    [JsonPropertyName("GroupAdd")]
+    public JsonElement? GroupAdd { get; set; }
+
+    [JsonPropertyName("ShmSize")]
+    public JsonElement? ShmSize { get; set; }
+
+    [JsonPropertyName("Init")]
+    public JsonElement? Init { get; set; }
+
+    [JsonPropertyName("Runtime")]
+    public JsonElement? Runtime { get; set; }
+
+    [JsonPropertyName("LogConfig")]
+    public JsonElement? LogConfig { get; set; }
+
+    [JsonPropertyName("Ulimits")]
+    public JsonElement? Ulimits { get; set; }
+
+    [JsonPropertyName("PidsLimit")]
+    public JsonElement? PidsLimit { get; set; }
+
+    [JsonPropertyName("CpuPeriod")]
+    public JsonElement? CpuPeriod { get; set; }
+
+    [JsonPropertyName("CpuQuota")]
+    public JsonElement? CpuQuota { get; set; }
+
+    [JsonPropertyName("CpusetCpus")]
+    public JsonElement? CpusetCpus { get; set; }
+
+    [JsonPropertyName("CpusetMems")]
+    public JsonElement? CpusetMems { get; set; }
+
+    [JsonPropertyName("PublishAllPorts")]
+    public JsonElement? PublishAllPorts { get; set; }
+
+    [JsonPropertyName("Links")]
+    public JsonElement? Links { get; set; }
+
     [JsonPropertyName("RestartPolicy")]
     public DockerRestartPolicy? RestartPolicy { get; set; }
 
@@ -130,6 +256,18 @@ public class DockerHostConfig
 
     [JsonPropertyName("NetworkMode")]
     public string? NetworkMode { get; set; }
+
+    [JsonPropertyName("AutoRemove")]
+    public bool AutoRemove { get; set; }
+
+    [JsonPropertyName("VolumesFrom")]
+    public List<string>? VolumesFrom { get; set; }
+
+    [JsonPropertyName("Tmpfs")]
+    public Dictionary<string, string>? Tmpfs { get; set; }
+
+    [JsonPropertyName("Mounts")]
+    public List<JsonElement>? Mounts { get; set; }
 
     [JsonPropertyName("Binds")]
     public List<string>? Binds { get; set; }
@@ -176,6 +314,18 @@ public class DockerNetworkSettings
 
 public class DockerEndpointSettings
 {
+    [JsonPropertyName("Aliases")]
+    public JsonElement? Aliases { get; set; }
+
+    [JsonPropertyName("IPAMConfig")]
+    public JsonElement? IPAMConfig { get; set; }
+
+    [JsonPropertyName("Links")]
+    public JsonElement? Links { get; set; }
+
+    [JsonPropertyName("DriverOpts")]
+    public JsonElement? DriverOpts { get; set; }
+
     [JsonPropertyName("IPAddress")]
     public string? IPAddress { get; set; }
 

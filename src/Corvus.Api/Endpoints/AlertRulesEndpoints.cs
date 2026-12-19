@@ -50,6 +50,8 @@ public static class AlertRulesEndpoints
                 UpdatedAt = DateTime.UtcNow
             };
 
+            if (!rule.IsSupported())
+                return Results.BadRequest(new GenericApiResponse(false, "Geçersiz eşik veya desteklenmeyen hedef, metrik ya da işlem."));
             await repo.CreateRuleAsync(rule);
             return Results.Created($"/api/alerts/rules/{rule.Id}", rule);
         }).RequireAdmin();
@@ -79,6 +81,10 @@ public static class AlertRulesEndpoints
             existing.IsEnabled = req.IsEnabled;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            if (!existing.IsSupported())
+                return Results.BadRequest(new GenericApiResponse(false, "Geçersiz eşik veya desteklenmeyen hedef, metrik ya da işlem."));
+            existing.IsFiring = false;
+            existing.LastTriggeredAt = existing.ViolationStartAt = null;
             await repo.UpdateRuleAsync(existing);
             return Results.Ok(existing);
         }).RequireAdmin();

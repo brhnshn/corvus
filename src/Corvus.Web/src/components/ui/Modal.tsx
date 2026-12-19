@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import { useDialog } from './useDialog';
+import React from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
@@ -32,30 +33,15 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const { t } = useI18n();
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.body.style.overflow = originalOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  const { ref, titleId } = useDialog<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
   return (
     <div
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby={title ? titleId : undefined}
       role="dialog"
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-modal-backdrop"
@@ -66,7 +52,7 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
-        className={`w-full ${maxWidth} rounded-[var(--radius-lg)] bg-[var(--bg-card)] border border-[var(--border-strong)] shadow-2xl p-5 sm:p-6 space-y-4 animate-modal-card ${className}`.trim()}
+        className={`w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain ${maxWidth} rounded-[var(--radius-lg)] bg-[var(--bg-card)] border border-[var(--border-strong)] shadow-2xl p-5 sm:p-6 space-y-4 animate-modal-card ${className}`.trim()}
         onClick={(e) => e.stopPropagation()}
       >
         {(title || icon || showCloseButton) && (
@@ -74,18 +60,20 @@ export const Modal: React.FC<ModalProps> = ({
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               {icon && <div className="shrink-0">{icon}</div>}
               <div className="min-w-0 flex-1">
+                <div id={titleId}>
                 {title && (
                   typeof title === 'string' ? (
-                    <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)] break-words">
                       {title}
                     </h3>
                   ) : (
                     title
                   )
                 )}
+                </div>
                 {subtitle && (
                   typeof subtitle === 'string' ? (
-                    <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5 break-words">
                       {subtitle}
                     </p>
                   ) : (
@@ -100,7 +88,7 @@ export const Modal: React.FC<ModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label={t('common.close')}
-                className="p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+                className="dialog-close p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -7,6 +7,7 @@ namespace Corvus.Api.Services;
 
 public interface IEventBroadcaster
 {
+    long CurrentSequence => 0;
     void Broadcast(string eventType, string payloadJson);
     IAsyncEnumerable<ServerEventDto> SubscribeAsync(CancellationToken cancellationToken);
 }
@@ -17,13 +18,14 @@ public class EventBroadcaster : IEventBroadcaster
     private readonly LinkedList<ServerEventDto> _replayBuffer = new();
     private readonly object _bufferLock = new();
     private const int MaxReplayBufferSize = 50;
+    private long _sequence;
+    public long CurrentSequence { get { lock (_bufferLock) return _sequence; } }
 
     public void Broadcast(string eventType, string payloadJson)
     {
-        var evt = new ServerEventDto(eventType, payloadJson, DateTime.UtcNow.ToString("o"));
-
         lock (_bufferLock)
         {
+            var evt = new ServerEventDto(eventType, payloadJson, DateTime.UtcNow.ToString("o"), ++_sequence);
             if (_replayBuffer.Count >= MaxReplayBufferSize)
             {
                 _replayBuffer.RemoveFirst();

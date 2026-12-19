@@ -16,9 +16,9 @@ public interface IAuthService
     Task SetRegistrationEnabledAsync(bool enabled);
     Task<(bool Success, string? ErrorMessage)> RegisterAsync(string username, string password);
     Task<(bool Success, string? Username)> ValidateCredentialsAsync(string username, string password);
-    string GenerateSessionToken(string username);
-    (bool IsValid, string? Username) ValidateSessionToken(string? token);
-    void InvalidateSessionToken(string? token);
+    Task<string> GenerateSessionTokenAsync(string username);
+    Task<(bool IsValid, string? Username)> ValidateSessionTokenAsync(string? token);
+    Task InvalidateSessionTokenAsync(string? token);
     string? CheckProxyAuthHeader(IHeaderDictionary headers, IPAddress? remoteIp = null);
     Task<string> GetUserRoleAsync(string username);
     Task<(bool Success, string? ErrorMessage)> ChangePasswordAsync(string username, string currentPassword, string newPassword);
@@ -38,8 +38,6 @@ public partial class AuthService : IAuthService
     private readonly ISettingsRepository _settings;
     private readonly ISessionRepository? _sessionRepo;
     private readonly bool _authEnabled;
-    private readonly string _defaultUser;
-    private readonly byte[] _defaultPassDigest;
     private readonly bool _trustProxyHeaders;
 
     private record SessionItem(string Username, DateTime ExpiresAt);
@@ -63,10 +61,6 @@ public partial class AuthService : IAuthService
         string? envEnabled = Environment.GetEnvironmentVariable("CORVUS_AUTH_ENABLED");
         _authEnabled = envEnabled == null || !string.Equals(envEnabled, "false", StringComparison.OrdinalIgnoreCase);
 
-        _defaultUser = Environment.GetEnvironmentVariable("CORVUS_AUTH_USER") ?? "admin";
-        string rawPass = Environment.GetEnvironmentVariable("CORVUS_AUTH_PASS") ?? "corvus123";
-        // AuthService scoped olduğundan her istekte PBKDF2 çalıştırmamak için yalnızca ucuz bir özet tutulur
-        _defaultPassDigest = SHA256.HashData(Encoding.UTF8.GetBytes(rawPass));
 
         string? envTrust = Environment.GetEnvironmentVariable("CORVUS_TRUST_PROXY_HEADERS") ?? configuration["Auth:TrustProxyHeaders"];
         _trustProxyHeaders = string.Equals(envTrust, "true", StringComparison.OrdinalIgnoreCase);
@@ -176,14 +170,6 @@ public partial class AuthService : IAuthService
             return (false, null);
         }
 
-        // Eğer veritabanında hiç kullanıcı yoksa, ortam değişkenindeki varsayılan kullanıcı geçerlidir
-        int userCount = await _userRepo.GetCountAsync();
-        if (userCount == 0 && string.Equals(cleanUser, _defaultUser, StringComparison.Ordinal))
-        {
-            bool match = VerifyDefaultPassword(password);
-            return match ? (true, _defaultUser) : (false, null);
-        }
-
         return (false, null);
     }
 
@@ -192,11 +178,4 @@ public partial class AuthService : IAuthService
 
     private static bool IsReservedUsername(string username) =>
         string.Equals(username, "anonymous", StringComparison.OrdinalIgnoreCase);
-
-    private bool VerifyDefaultPassword(string password)
-    {
-        if (string.IsNullOrEmpty(password)) return false;
-        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-        return CryptographicOperations.FixedTimeEquals(digest, _defaultPassDigest);
-    }
 }

@@ -25,13 +25,13 @@ export const PruneResultReport: React.FC<PruneResultReportProps> = ({ result }) 
       </div>
 
       <div>
-        <h3 className="text-lg font-bold text-[#eceef6]">
+        <h3 className="text-lg font-bold text-text-primary">
           {t('containers.pruneSuccessTitle')}
         </h3>
-        <p className="text-xs text-[#9ba0b5] mt-1">
+        <p className="text-xs text-text-secondary mt-1">
           {t('containers.pruneTotalReclaimed')}
         </p>
-        <div className="text-3xl font-extrabold text-[#34d399] font-mono mt-2">
+        <div className="text-3xl font-extrabold text-status-up font-mono mt-2">
           {formatBytes(result.totalSpaceReclaimed)}
         </div>
       </div>
@@ -39,11 +39,11 @@ export const PruneResultReport: React.FC<PruneResultReportProps> = ({ result }) 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left pt-2">
         {breakdown.map(({ icon: Icon, label, value }) => (
           <div key={label} className="p-3.5 surface rounded-2xl border border-white/10">
-            <div className="text-[11px] text-[#9ba0b5] flex items-center gap-1">
-              <Icon className="w-3.5 h-3.5 text-[#d5d5dc]" />
+            <div className="text-[11px] text-text-secondary flex items-center gap-1">
+              <Icon className="w-3.5 h-3.5 text-cloud-200" />
               <span>{label}</span>
             </div>
-            <div className="text-sm font-bold text-[#eceef6] mt-1 font-mono">
+            <div className="text-sm font-bold text-text-primary mt-1 font-mono">
               {value}
             </div>
           </div>

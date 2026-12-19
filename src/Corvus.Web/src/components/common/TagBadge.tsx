@@ -40,13 +40,13 @@ export const TagBadge: React.FC<TagBadgeProps> = ({
       onKeyDown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.(); } } : undefined}
       className={`inline-flex items-center font-mono font-medium rounded-full border transition-all select-none ${sizeClasses} ${
         isActive
-          ? 'bg-indigo-600 border-indigo-400 text-white shadow-sm shadow-indigo-500/20'
+          ? 'bg-[var(--action)] border-[var(--action)] text-[var(--on-action)] shadow-sm'
           : `${color.bg} ${color.border} ${color.text} hover:opacity-90`
       } ${isClickable ? 'cursor-pointer hover:scale-105 active:scale-95' : ''} ${className}`}
     >
       {showDot && (
         <span 
-          className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-white' : color.dot}`} 
+          className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-current' : color.dot}`}
           aria-hidden="true" 
         />
       )}
@@ -55,7 +55,7 @@ export const TagBadge: React.FC<TagBadgeProps> = ({
       {typeof count === 'number' && (
         <span
           className={`text-[9px] px-1.5 py-0.2 rounded-full ${
-            isActive ? 'bg-white/20 text-white' : 'bg-black/30 text-current'
+            isActive ? 'bg-transparent text-current' : 'bg-black/30 text-current'
           }`}
         >
           {count}

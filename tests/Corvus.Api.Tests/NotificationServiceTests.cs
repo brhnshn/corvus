@@ -103,15 +103,28 @@ public class NotificationServiceTests
         Assert.True(result.Message.Contains("SSRF") || result.Message.Contains("protokol") || result.Message.Contains("protocol"));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task TestChannelAsync_RejectsHttpFailure(HttpStatusCode status)
+    {
+        var handler = new RecordingHttpMessageHandler { Status = status };
+        var service = new NotificationService(new FakeSettingsRepository(), new MockHttpClientFactory(handler), NullLogger<NotificationService>.Instance);
+        var result = await service.TestChannelAsync("discord","https://discord.com/api/webhooks/test1",null,null);
+        Assert.Single(handler.Requests);
+        Assert.False(result.Success);
+    }
+
     private class RecordingHttpMessageHandler : HttpMessageHandler
     {
+        public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
         public List<(HttpRequestMessage Request, string Body)> Requests { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : string.Empty;
             Requests.Add((request, body));
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return new HttpResponseMessage(Status);
         }
     }
 

@@ -1,3 +1,4 @@
+import { useAccess } from '../../hooks/useCapabilities';
 import { useState } from 'react';
 import type { DockerContainer } from '../../api/client';
 import { useContainersData } from './pageState/useContainersData';
@@ -16,8 +17,11 @@ export function useContainersPageState({ initialAction }: UseContainersPageState
   const [editingTagsContainer, setEditingTagsContainer] = useState<DockerContainer | null>(null);
   const [sheetContainer, setSheetContainer] = useState<DockerContainer | null>(null);
   const [imageUpdateContainer, setImageUpdateContainer] = useState<{ id: string; name: string; image: string } | null>(null);
-  const [composeConfigProject, setComposeConfigProject] = useState<string | null>(null);
+  const [composeConfigProject, setComposeConfigProject] = useState<{ project: string; target: string } | null>(null);
   const [showPruneModal, setShowPruneModal] = useState(initialAction === 'prune');
+
+  const { allows } = useAccess();
+  if (selectedTerminalContainer && !allows('docker.terminal')) setSelectedTerminalContainer(null);
 
   const data = useContainersData();
   const filters = useContainerFilters(data.containers);

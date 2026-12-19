@@ -111,108 +111,22 @@ public partial class DockerService
 
     public async Task<DockerActionResult> RecreateContainerAsync(string containerId, bool pullLatest = true, CancellationToken cancellationToken = default)
     {
-        var inspect = await InspectContainerAsync(containerId, cancellationToken);
-        if (inspect == null)
-        {
-            return new DockerActionResult(false, "Konteyner bulunamadı.", 404);
-        }
-
-        string imageName = inspect.Config?.Image ?? inspect.Image ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(imageName))
-        {
-            return new DockerActionResult(false, "Konteynerin imaj bilgisi çözülemedi.", 400);
-        }
-
-        string originalName = (inspect.Name ?? "").TrimStart('/');
-        bool wasRunning = inspect.State?.Running == true;
-
-        // 1. Yeni imajı çek (Fail-Fast Kapısı: İmaj çekilemezse çalışan konteynere ASLA dokunulmayacak)
-        if (pullLatest)
-        {
-            _logger.LogInformation("Konteyner yeniden oluşturma öncesi güncel imaj çekiliyor: {Image}", 
-                Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(imageName));
-            bool pulled = await _client.PullImageAsync(imageName, cancellationToken);
-            if (!pulled)
-            {
-                _logger.LogError("Pre-pull fail-fast: Güncel imaj çekilemediği için çalışan konteynere dokunulmadı: {Image}", 
-                    Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(imageName));
-                return new DockerActionResult(false, $"Pre-pull fail-fast: '{imageName}' imajı çekilemedi. Konteyner kesintisiz çalışmaya devam ediyor.", 502);
-            }
-        }
-
-        // 2. Çalışıyorsa eski konteyneri durdur
-        if (wasRunning)
-        {
-            var stopRes = await _client.StopContainerAsync(containerId, cancellationToken);
-            if (!stopRes.Success)
-            {
-                return new DockerActionResult(false, $"Mevcut konteyner durdurulamadı: {stopRes.Message}", 500);
-            }
-        }
-
-        // 3. Eski konteyneri geçici bir isme yeniden adlandır (Nano-benzersiz rollback emniyeti)
-        string backupName = $"{originalName}_corvus_backup_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid().ToString("N")[..6]}";
-        var renameRes = await _client.RenameContainerAsync(containerId, backupName, cancellationToken);
-        if (!renameRes.Success)
-        {
-            if (wasRunning) await _client.StartContainerAsync(containerId, cancellationToken);
-            return new DockerActionResult(false, $"Konteyner yeniden adlandırılamadı: {renameRes.Message}", 500);
-        }
-
-        // 4. Yeni konteyneri aynı yapılandırmayla oluştur
-        var createReq = new DockerContainerCreateRequest
-        {
-            Image = imageName,
-            Cmd = inspect.Config?.Cmd,
-            Entrypoint = inspect.Config?.Entrypoint,
-            WorkingDir = inspect.Config?.WorkingDir,
-            User = inspect.Config?.User,
-            Env = inspect.Config?.Env,
-            Labels = inspect.Config?.Labels,
-            HostConfig = inspect.HostConfig,
-            NetworkingConfig = inspect.NetworkSettings?.Networks != null
-                ? new DockerNetworkingConfigRequest { EndpointsConfig = inspect.NetworkSettings.Networks }
-                : null
-        };
-
-        var createRes = await _client.CreateContainerAsync(originalName, createReq, cancellationToken);
-        if (createRes == null || string.IsNullOrWhiteSpace(createRes.Id))
-        {
-            _logger.LogError("Yeni konteyner oluşturulamadı, eski konteyner geri alınıyor: {Name}", 
-                Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(originalName));
-            // Rollback: eski ismi geri ver, çalışıyorsa yeniden başlat
-            await _client.RenameContainerAsync(containerId, originalName, cancellationToken);
-            if (wasRunning) await _client.StartContainerAsync(containerId, cancellationToken);
-            return new DockerActionResult(false, "Yeni konteyner oluşturulamadı. Eski konteyner geri yüklendi.", 500);
-        }
-
-        string newContainerId = createRes.Id;
-
-        // 5. Yeni konteyneri başlat
-        var startRes = await _client.StartContainerAsync(newContainerId, cancellationToken);
-        if (!startRes.Success)
-        {
-            _logger.LogError("Yeni konteyner başlatılamadı, geri alma yapılıyor: {NewId}", 
-                Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(newContainerId));
-            // Rollback: oluşturulan yeni konteyneri sil, eski konteynerin adını düzeltip başlat
-            await _client.DeleteContainerAsync(newContainerId, force: true, removeVolumes: false, cancellationToken);
-            await _client.RenameContainerAsync(containerId, originalName, cancellationToken);
-            if (wasRunning) await _client.StartContainerAsync(containerId, cancellationToken);
-            return new DockerActionResult(false, $"Yeni konteyner başlatılamadı ({startRes.Message}). Eski konteyner geri yüklendi.", 500);
-        }
-
-        // 6. Başarılı oldu! Eski geçici konteyneri temizle (volumeleri silmeden koru)
+        if (_deploymentEngine == null)
+            return new DockerActionResult(false, "Dağıtım motoru kullanılabilir değil.", 503);
         try
         {
-            await _client.DeleteContainerAsync(containerId, force: true, removeVolumes: false, cancellationToken);
+            var job = await _deploymentEngine.StartDeploymentAsync(containerId, "manual_ui", "user", pullLatest, cancellationToken);
+            await _deploymentEngine.WaitForCompletionAsync(job.Id, TimeSpan.FromMinutes(15), cancellationToken);
+            return job.Status switch
+            {
+                "success" => new DockerActionResult(true, $"Konteyner '{job.TargetName}' yeniden oluşturuldu."),
+                "rolled_back" => new DockerActionResult(false, $"Eski konteyner geri yüklendi. {job.ErrorMessage}", 500),
+                _ => new DockerActionResult(false, job.ErrorMessage ?? "Dağıtım doğrulanamadı.", 500)
+            };
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Eski yedek konteyner silinirken uyarı: {OldId}", 
-                Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(containerId));
-        }
-
-        InvalidateContainersCache();
-        return new DockerActionResult(true, $"Konteyner '{originalName}' güncel imajla başarıyla yeniden oluşturuldu ve başlatıldı.");
+        catch (KeyNotFoundException ex) { return new DockerActionResult(false, ex.Message, 404); }
+        catch (InvalidOperationException ex) { return new DockerActionResult(false, ex.Message, 409); }
+        catch (TimeoutException) { return new DockerActionResult(false, "Bekleme süresi aşıldı. Dağıtım devam edebilir.", 504); }
+        finally { InvalidateContainersCache(); }
     }
 }

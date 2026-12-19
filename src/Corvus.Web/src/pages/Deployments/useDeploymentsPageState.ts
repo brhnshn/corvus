@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { deploymentsApi } from '../../api/deployments';
 import { fetchJson } from '../../api/http';
 import type { 
@@ -28,33 +28,46 @@ export function useDeploymentsPageState() {
   // Canlı Dağıtım Modalı Durumu
   const [activeDeployment, setActiveDeployment] = useState<ActiveDeploymentState | null>(() => getSavedActiveDeployment());
 
+  const inFlight = useRef(false);
+  useEffect(() => {
+    if (!isNewDeploymentModalOpen) return;
+    let disposed = false;
+    fetchJson<DockerContainer[]>('/containers')
+      .then(data => { if (!disposed) setContainers(data); })
+      .catch(() => { if (!disposed) setContainers([]); });
+    return () => { disposed = true; };
+  }, [isNewDeploymentModalOpen]);
+
   // Verileri çek
   const fetchData = useCallback(async (silent = false) => {
+    if (inFlight.current || document.hidden) return;
+    inFlight.current = true;
     if (!silent) setLoading(true);
     else setIsRefreshing(true);
 
     try {
-      const [depList, contList] = await Promise.all([
-        deploymentsApi.getDeployments({ limit: 100 }),
-        fetchJson<DockerContainer[]>('/containers').catch(() => [])
-      ]);
-      setDeployments(depList);
-      setContainers(contList);
+      setDeployments(await deploymentsApi.getDeployments({ limit: 100 }));
     } catch (err) {
       console.error('Failed to load deployments or containers:', err);
     } finally {
+      inFlight.current = false;
       setLoading(false);
       setIsRefreshing(false);
     }
   }, []);
 
-  useLoadEffect(fetchData);
+  useLoadEffect(fetchData, true);
 
   useEffect(() => {
     const interval = setInterval(() => {
       fetchData(true);
     }, 10000);
-    return () => clearInterval(interval);
+    const visible = () => { if (!document.hidden) fetchData(true); };
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }, [fetchData]);
 
   // Metrikler

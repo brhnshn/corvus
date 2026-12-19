@@ -3,6 +3,62 @@
 Bu projedeki tüm önemli değişiklikler bu dosyada belgelenir.
 Format [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) standardına dayanır ve bu proje [Semantik Versiyonlama](https://semver.org/lang/tr/) kurallarını benimser.
 
+## [Unreleased]
+
+## [2.0.0]
+
+- Yerel süreç durdurma systemd izni gerektirir. Oturum çerezleri güvenilir vekil şemasını kullanır. Yayın için güncel main zorunludur.
+
+- Hareketli ilk kurulum, MCP izin seçenekleri ve kurulum görselleri eklendi. Eski Compose yolları da yerel izinleri uygular. Uzak kaynak ayarları yerel Docker izninden bağımsız çalışır.
+
+### Yükseltme notları
+
+- 2.0’da yeni kurulum için sunucuda `docker compose exec corvus ./Corvus.Api --setup-code` çalıştır. On dakika geçerli kodla [beş adımı](docs/first-run.tr.md) tamamla. Yerel yönetim izinleri ve MCP kapalı başlar. Mevcut kullanıcıları olan kurulumlar bu akışı atlar. Kayıtlı hesap yoksa ortam parolasıyla giriş kaldırıldı.
+- Compose yerel adrese bağlanır. `CORVUS_BIND_ADDRESS` ve vekil yönlendirmesini kontrol edin. Systemd ve günlük erişimi için her ilgili makinede `CORVUS_SYSTEMD_ENABLED=true` gerekir.
+
+### Değiştirildi
+- Docker kurulumuna isteğe bağlı Linux sunucu erişimi, MCP ayarlarına yerel erişim kontrolü eklendi.
+- Kısa ekranlarda sol menü satırları küçülmeden kaydırılabiliyor. Genel bakış kartlarının araları genişledi ve masaüstünde konteyner filtreleri gerektiğinde alt satıra geçiyor.
+- Kuzgun koyu teması tüm panelde, girişte ve herkese açık durum sayfasında kullanılıyor. CPU ve RAM önizlemeleri mevcut bir saatlik geçmiş sorgusunu paylaşıyor. İki genel bakış görünümü de kullanılabiliyor.
+
+### Eklendi
+- Ayarlarda Türkçe işlem araması, hedef seçimi, anahtar yenileme ve kopyalanabilir Codex ve Claude Code yapılandırmaları eklendi.
+- [MCP bağlantıları](docs/mcp.tr.md) ile panel işlemlerini istemciye ve hedefe göre yetkilendirin. Terminal açmadan RAM ölçümünü okuyun. Konteyner izinlerini kimlikle sınırlayın. Ayarlardan süreli anahtarları, tek kullanımlık onayları, işlem kayıtlarını ve isteğe bağlı tam yetkiyi yönetin.
+- Büyük Docker listeleri sayfalara ayrıldı. SQLite envanter sorguları tek bağlı JSON parametresi kullanıyor. Geri yükleme sonrasında otomasyonlar yeniden onay bekliyor.
+- Mobil menü, tema, ortak formlar ve yönetici bağlantıları tüm ekranlarda tutarlı hale getirildi.
+- Dosya yöneticisi yalnız açıkça tanımlanan özel dizinde çalışır. [Kurulum](docs/files.md).
+- Belirli bir hedefe ve konteynere bağlı otomasyonlar zamanlanabilir. Etkinleştirme, elle çalıştırma ve çalışma geçmişi eklendi.
+- Yedekler bölümünde Hub SQLite anlık kopyaları oluşturulabilir, doğrulanabilir ve geri yükleme için hazırlanabilir. [Kurtarma rehberi](docs/backups.md).
+- Docker envanterinde imaj çekme, birim ve ağ oluşturma, ağ bağlantıları ve onaylı silme işlemleri kullanılabilir. Hedef ve yönetici izinleri her işlemde kontrol edilir.
+- Yöneticiler Sistem sayfasından hedefteki süreçleri, dosya sistemlerini, cron ve systemd zamanlayıcılarını inceleyebilir. Süreç durdurma ve zamanlayıcı denetimi açık izin gerektirir. [Ayarlar](docs/system-tools.md).
+- Yönetici, açıkça yapılandırılan sunucularda Terminal sekmesinden SSH oturumu açabilir. Her hedefin anahtarı ve sunucu kimliği ayrıdır. Kurulum için [SSH rehberine](docs/ssh.md) bakın.
+- Mobil alt çubukta dört kısayol, Diğer menüsü ve etkin sistem bilgisi bulunur. Panel görünümü masaüstünde sol kenar çubuğunu kullanır. Panel ve klasik görünüm arasında masaüstünde başlıktan, mobilde Diğer menüsünden geçilebilir. Tercih tarayıcıda saklanır.
+- Yöneticiler açıkça izin verilen dış Compose projelerini taşımadan düzenleyebilir. Dosya sırası, ortam dosyası ve sürümler denetlenir.
+- Yöneticiler seçili ajanda konteyner kaynaklarını yönetebilir ve izin verilen ajanlarda terminal açabilir. İmaj, veri birimi ve ağ listeleri isteğe bağlı olarak salt okunur yüklenir.
+- Panel seçili Hub veya ajanda Docker, Compose, systemd ve günlük erişimini gösterir. Kullanıcının rolü, salt okunur izleme profili, eski ajan ve bağlantı durumu kullanılabilir eylemlere yansır.
+- Yöneticiler Compose projelerini taşımadan listeleyebilir ve ajanın hangi projeleri neden yönetemediğini görebilir. Salt okunur envanter dosya yollarını ve içeriklerini paylaşmaz.
+- Yöneticiler yerel ve uzak systemd günlüklerini canlı izleyebilir. Pencere yeni kayıtları imleçle sorgular, tekrarlanan satırları korur ve kapanınca izlemeyi durdurur. Destekleyen eski ajanlardan API üzerinden son kayıtlar alınabilir.
+- Yöneticiler, Docker etiketleri ajanın yönettiği dizin ve tek dosyayla eşleştiğinde mevcut uzak `stacks/<project>/compose.yaml` dosyasını ve varsa `.env` dosyasını düzenleyip uygulayabilir. Kayıt ve uygulama için seçilen düğümden alınan sürüm gerekir. Uzak düzenleme için eski ajanları güncelleyin.
+
+### Performans
+- Uzun konteyner listeleri başlangıçta ilk 100 satırı gösterir. Gizli sekmelerde liste sorguları durur ve art arda gelen konteyner olayları birleştirilir.
+
+### Düzeltildi
+- Windows üzerinde Compose ve API aynı açık Docker adresini kullanır. Boş adresler reddedilir.
+- Mevcut veritabanının doğrulanmış kopyası 021 öncesinde kaydedilemezse yükseltme durur. [Geri dönüş rehberi](docs/sqlite-021-rollback.tr.md).
+- Ajan yayını beklenen Hub derlemesi doğrulanana kadar bekler. Dağıtım isteğinden sonra hata çıkarsa Hub otomatik olarak eski sürüme dönmez.
+- Hub, farklı bir ortam dosyası bildiren Compose projelerinde varsayılan `.env` dosyasını açmaz. Uzak komut yanıtları yalnızca isteğin gönderildiği sistem ve bağlantıda kabul edilir.
+- Konteyner değişiminde kimlik, veri bağları ve yedekler korunuyor. Eksik imaj indirmeleri, eski Compose sürümleri ve desteklenmeyen uzak işlemler reddediliyor.
+- Geçici envanter hatalarında izleme geçmişi korunuyor. Ölçüm aralıkları, oturum kalıcılığı ve canlı güncellemeler düzeltildi.
+- Hub açılışta kesilen bir dağıtımın yeni konteynerini kabul etmeden önce kimliği, imajı, veri bağlarını ve sağlığı denetler. Güvenli durumlarda önceki durumu geri yükler, yedekleri korur ve belirsiz durumları incelemeye bırakır. Docker erişilemezse ilgili hedefi kilitli tutarak arka planda yeniden dener.
+
+### Değiştirildi
+- Hub, ajan ve testler .NET 10’a geçti. Yayın öncesinde çalışan sürüm ve hazırlık durumu doğrulanıyor. Hata ayıklama sembolleri çalışma imajından ayrıldı.
+- Compose API’si sürüm denetimi gerektiriyor. Yayın öncesi CORVUS_READY_URL ayarlayın.
+- Hub ve ajan için Native AOT derlemelerinde paralellik sınırlandı. Kaynakları kısıtlı yerel makinelerde Hub derlemesine `--build-arg CORVUS_COMPACT_BUILD=true` ekleyerek analiz araçlarını ve hata ayıklama sembollerini atlayabilirsiniz. Standart CI derlemelerinde ikisi de korunur.
+- Yayın akışı terfi öncesinde her imajın doğru uygulamayı çalıştırdığını denetler. Hub ve ajan ikililerinin GNU build ID değerlerini kendi `.dbg` dosyalarıyla ayrı ayrı karşılaştırır.
+- Yükseltmeden önce tutarlı bir SQLite yedeği alın ve iki imajın da önceki digest değerlerini kaydedin. 1.6.26’ya dönmek için o sürümün veritabanı yedeğini ayrı dizine geri yükleyin. Eski sürüm yeni şemaya metrik yazarken hata verebilir.
+
 ## [1.6.26] - 2026-12-14 — Trivy Kapısı, Yamalı Taban İmajlar ve Konteyner Sağlık Denetimi
 
 ### Güvenlik (Security)

@@ -6,8 +6,8 @@ namespace Corvus.Api.BackgroundServices;
 /// <summary>
 /// 5 saniyede bir çalışan, bağlı sistemlerin son görülme zamanlarını (last_seen_at)
 /// denetleyen ve durumlarını güncelleyen Watchdog servisi:
-/// - <= 10s: 'online'
-/// - > 15s: 'degraded'
+/// - <= 10s (local-host 25s): 'online'
+/// - > online threshold: 'degraded'
 /// - > 30s: 'offline'
 /// </summary>
 public class SystemWatchdogService : Microsoft.Extensions.Hosting.BackgroundService
@@ -54,7 +54,7 @@ public class SystemWatchdogService : Microsoft.Extensions.Hosting.BackgroundServ
         var tunnelManager = scope.ServiceProvider.GetRequiredService<ISystemTunnelManager>();
 
         var systems = await repo.GetAllAsync();
-        var now = DateTime.UtcNow;
+        var now = DateTimeOffset.UtcNow;
 
         foreach (var system in systems)
         {
@@ -62,10 +62,10 @@ public class SystemWatchdogService : Microsoft.Extensions.Hosting.BackgroundServ
 
             string expectedStatus = "offline";
 
-            if (!string.IsNullOrWhiteSpace(system.LastSeenAt) && DateTime.TryParse(system.LastSeenAt, out var lastSeenUtc))
+            if (!string.IsNullOrWhiteSpace(system.LastSeenAt) && DateTimeOffset.TryParse(system.LastSeenAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var lastSeenUtc))
             {
                 var diff = now - lastSeenUtc;
-                if (diff.TotalSeconds <= 10)
+                if (diff.TotalSeconds <= (system.Id == "local-host" ? 25 : 10))
                 {
                     expectedStatus = "online";
                 }
@@ -89,7 +89,7 @@ public class SystemWatchdogService : Microsoft.Extensions.Hosting.BackgroundServ
             {
                 _logger.LogInformation("Sistem durum degisimi: {SystemName} ({SystemId}) {OldStatus} -> {NewStatus}",
                     system.Name, system.Id, system.Status, expectedStatus);
-                await repo.UpdateStatusAsync(system.Id, expectedStatus, system.LastSeenAt ?? now.ToString("o"));
+                await repo.UpdateStatusIfUnchangedAsync(system, expectedStatus);
             }
         }
     }

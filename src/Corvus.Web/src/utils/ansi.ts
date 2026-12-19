@@ -16,7 +16,7 @@ const ANSI_COLOR_MAP: Record<number, string> = {
   32: 'text-emerald-400', // Green
   33: 'text-amber-300', // Yellow
   34: 'text-sky-400', // Blue
-  35: 'text-purple-400', // Magenta
+  35: 'text-cloud-200', // Magenta
   36: 'text-cyan-300', // Cyan
   37: 'text-zinc-200', // White
 
@@ -26,7 +26,7 @@ const ANSI_COLOR_MAP: Record<number, string> = {
   92: 'text-emerald-300',
   93: 'text-amber-200',
   94: 'text-sky-300',
-  95: 'text-purple-300',
+  95: 'text-cloud-200',
   96: 'text-cyan-200',
   97: 'text-white'
 };
@@ -37,7 +37,7 @@ const ANSI_BG_MAP: Record<number, string> = {
   42: 'bg-emerald-950/80',
   43: 'bg-amber-950/80',
   44: 'bg-sky-950/80',
-  45: 'bg-purple-950/80',
+  45: 'bg-bg-active/80',
   46: 'bg-cyan-950/80',
   47: 'bg-zinc-200 text-zinc-900',
 
@@ -46,7 +46,7 @@ const ANSI_BG_MAP: Record<number, string> = {
   102: 'bg-emerald-900/80',
   103: 'bg-amber-900/80',
   104: 'bg-sky-900/80',
-  105: 'bg-purple-900/80',
+  105: 'bg-bg-active/80',
   106: 'bg-cyan-900/80',
   107: 'bg-white text-zinc-900'
 };

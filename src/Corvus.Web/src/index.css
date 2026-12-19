@@ -1,7 +1,13 @@
 @import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+  prefix: "du-";
+  include: dock, alert, badge, button, card, radialprogress, list, menu, tab, status;
+  logs: false;
+}
 
 @theme {
-  /* ObsidianUI Semantic Colors */
+  /* Kuzgun Semantic Colors */
   --color-bg-canvas: var(--bg-canvas);
   --color-bg-shell: var(--bg-shell);
   --color-bg-card: var(--bg-card);
@@ -53,107 +59,6 @@
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:root, html.dark {
-  --bg-canvas: #0a0a0c;
-  --bg-shell: #0e0e11;
-  --bg-card: #131316;
-  --bg-subtle: #18191d;
-  --bg-hover: #1e2025;
-  --bg-active: #25272d;
-
-  --border-hairline: #222328;
-  --border-strong: #32343c;
-
-  /* Grimsi Bulut Beyazı (Greyish Cloud White) */
-  --cloud-100: #f0f2f4;
-  --cloud-200: #dfe3e8;
-  --cloud-300: #c8cdd4;
-  --cloud-400: #969ca6;
-  --cloud-500: #666b74;
-
-  --text-primary: #eceef0;
-  --text-secondary: #989ea6;
-  --text-muted: #646970;
-
-  /* Mat Durum Renkleri (Parlamasız) */
-  --status-up: #34d399;
-  --status-up-bg: rgba(52, 211, 153, 0.08);
-  --status-warn: #e5a93c;
-  --status-warn-bg: rgba(229, 169, 60, 0.08);
-  --status-down: #e5534b;
-  --status-down-bg: rgba(229, 83, 75, 0.08);
-
-  --sidebar-w: 232px;
-  --radius-sm: 5px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-
-  /* Motion Design Jetonları */
-  --motion-scale: 1;
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-out-quart: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: calc(140ms * var(--motion-scale));
-  --dur-base: calc(260ms * var(--motion-scale));
-  --dur-slow: calc(420ms * var(--motion-scale));
-  --dur-chart: calc(750ms * var(--motion-scale));
-
-  /* Backward Compatibility Tokens */
-  --bg: #0a0a0c;
-  --panel: #131316;
-  --ind: #dfe3e8;
-  --sub: #989ea6;
-  --txt: #eceef0;
-  --ok: #34d399;
-  --wr: #e5a93c;
-  --er: #e5534b;
-  --inf: #c8cdd4;
-  --line: #222328;
-  --surface: #131316;
-  --glass: #18191d;
-  --sheet: #131316;
-  --neutral-bar: #c8cdd4;
-  --fill-1: rgba(255, 255, 255, 0.04);
-  --fill-hover: rgba(255, 255, 255, 0.08);
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-mode="light"], html.light {
-  --bg-canvas: #f4f5f7;
-  --bg-shell: #ebedf0;
-  --bg-card: #ffffff;
-  --bg-subtle: #f7f8f9;
-  --bg-hover: #e9ebef;
-  --bg-active: #dde0e6;
-
-  --border-hairline: #dcdfe4;
-  --border-strong: #c2c6ce;
-
-  --cloud-100: #141518;
-  --cloud-200: #24262b;
-  --cloud-300: #3d4047;
-  --cloud-400: #5c616a;
-  --cloud-500: #848a94;
-
-  --text-primary: #141518;
-  --text-secondary: #52575e;
-  --text-muted: #7b818a;
-
-  --status-up-bg: rgba(52, 211, 153, 0.12);
-  --status-warn-bg: rgba(229, 169, 60, 0.12);
-  --status-down-bg: rgba(229, 83, 75, 0.12);
-
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --ind: #24262b;
-  --sub: #52575e;
-  --txt: #141518;
-  --line: #dcdfe4;
-  --surface: #ffffff;
-  --glass: #f7f8f9;
-  --sheet: #ffffff;
-}
-
 @utility surface {
   background: var(--bg-card);
   border: 1px solid var(--border-hairline);
@@ -181,7 +86,7 @@ body {
 }
 
 /* ==========================================================================
-   ObsidianUI Core Shell & Workspace Layout
+   Kuzgun Core Shell & Workspace Layout
    ========================================================================== */
 .shell {
   display: flex;
@@ -305,14 +210,18 @@ body {
 
 /* Gliding Nav Container */
 .nav-list {
+  --nav-row: 40px;
+  min-height: 0;
   flex: 1;
   padding: 10px 8px;
   overflow-y: auto;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
+
+.nav-list > * { flex-shrink: 0; }
 
 .nav-section-title {
   font-size: 10.5px;
@@ -329,7 +238,7 @@ body {
   top: 0;
   left: 8px;
   right: 8px;
-  height: 33px;
+  height: var(--nav-row);
   background: var(--bg-hover);
   border-radius: var(--radius-sm);
   pointer-events: none;
@@ -345,7 +254,7 @@ body {
   top: 0;
   left: 8px;
   right: 8px;
-  height: 33px;
+  height: var(--nav-row);
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-sm);
@@ -356,10 +265,7 @@ body {
               opacity var(--dur-fast) ease;
 }
 
-[data-theme="light"] .nav-active-pill {
-  background: rgba(0, 0, 0, 0.06);
-  border-color: rgba(0, 0, 0, 0.1);
-}
+
 
 .nav-btn {
   position: relative;
@@ -368,7 +274,7 @@ body {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 33px;
+  height: var(--nav-row);
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: none;
@@ -663,6 +569,8 @@ body {
 
 /* Cards */
 .card {
+  min-width: 0;
+  box-shadow: var(--surface-shadow);
   background: var(--bg-card);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
@@ -680,6 +588,7 @@ body {
 }
 
 .card-head-title {
+  overflow-wrap: anywhere;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
@@ -786,6 +695,9 @@ body {
 
 /* Segmented Control / Tabs */
 .tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
   display: inline-flex;
   position: relative;
   background: var(--bg-subtle);
@@ -796,6 +708,7 @@ body {
 }
 
 .tab {
+  flex: none;
   position: relative;
   z-index: 2;
   padding: 4px 11px;
@@ -809,8 +722,8 @@ body {
 }
 .tab:hover { color: var(--text-primary); }
 .tab.active {
-  background: var(--cloud-200);
-  color: var(--bg-canvas);
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 600;
 }
 
@@ -836,13 +749,13 @@ body {
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }
-.btn:active {
-  transform: scale(0.96);
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .btn-cloud {
-  background: var(--cloud-200);
-  color: var(--bg-canvas);
-  border-color: var(--cloud-200);
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
   font-weight: 600;
 }
 .btn-cloud:hover {
@@ -872,7 +785,7 @@ body {
 }
 
 /* Table Drawer & Expandable Rows */
-.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .table th {
   text-align: left;
@@ -1025,14 +938,58 @@ body {
 }
 
 @media (max-width: 920px) {
-  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-box { min-width: 0; }
+}
+
+@media (max-width: 380px) {
+  .kpi-box { padding-inline: 10px; }
+  .kpi-label { gap: 4px; }
+  .kpi-label > .truncate, .kpi-sub.truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled), .motion-item, .animate-rv, .animate-modal-card {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1;
+  }
   *, ::before, ::after {
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Keep keyboard focus visible even on controls with a custom outline reset. */
+:is(button, a, summary, input, textarea, select, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.tabs .tab:focus-visible, .cv-dock button:focus-visible {
+  outline-offset: -3px;
+  outline-color: currentColor;
+}
+:where(input, textarea, select) { accent-color: var(--action); }
+select option { background-color: var(--bg-card); color: var(--text-primary); }
+:where(input, textarea, select)[aria-invalid="true"] { border-color: var(--status-down); }
+.btn:disabled { cursor: not-allowed; opacity: .58; transform: none; }
+.btn[aria-busy="true"] { cursor: progress; }
+.btn .spinner { border-color: currentColor; border-right-color: transparent; }
+.dialog-close { flex: none; display: grid; place-items: center; min-width: 32px; min-height: 32px; }
+@media (max-width: 767px) {
+  .card-head, .alert-strip { flex-wrap: wrap; gap: 8px; }
+  .card-head > * { max-width: 100%; flex-wrap: wrap; }
+  .btn, .dialog-close, .tab { min-height: 44px; min-width: 44px; }
+  :is(form, [role="dialog"]) :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]),
+  input[placeholder][type="text"]:not(.xterm-helper-textarea) {
+    font-size: 16px;
+    min-height: 44px;
   }
 }

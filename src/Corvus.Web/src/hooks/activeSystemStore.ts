@@ -11,7 +11,30 @@ export interface ActiveSystem {
   name: string;
 }
 
+// localStorage seeds new tabs. Mounted tabs keep their own confirmed target,
+// so another tab cannot retarget a pending action before a storage event.
+let pinned: ActiveSystem | undefined;
+let subscribers = 0;
+
+export function pinSystem(initial: ActiveSystem) {
+  pinned ??= initial;
+  subscribers++;
+  return () => {
+    if (--subscribers === 0) pinned = undefined;
+  };
+}
+
 export function readActiveSystem(): ActiveSystem {
+  return pinned ?? readStoredSystem();
+}
+
+export function applySystemEvent(detail?: {systemId?: string; systemName?: string}): ActiveSystem {
+  const fallback = readStoredSystem();
+  pinned = {id: detail?.systemId || fallback.id, name: detail?.systemName || fallback.name};
+  return pinned;
+}
+
+function readStoredSystem(): ActiveSystem {
   if (typeof window === 'undefined') {
     return { id: DEFAULT_SYSTEM_ID, name: DEFAULT_SYSTEM_NAME };
   }
@@ -31,6 +54,7 @@ export function getActiveSystemId(): string {
 
 export function setActiveSystem(id: string, name?: string): void {
   const resolvedName = (name && name.trim()) ? name : (id === DEFAULT_SYSTEM_ID ? DEFAULT_SYSTEM_NAME : id);
+  if (subscribers) pinned = { id, name: resolvedName };
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(ACTIVE_SYSTEM_ID_KEY, id);

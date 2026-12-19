@@ -36,71 +36,83 @@ public class DockerImageClient
         return await PullImageProgressAsync(imageName, null, cancellationToken);
     }
 
+    // Limit each NDJSON record before parsing. A progress log cap alone does not
+    // bound the allocation made by ReadLineAsync on a stream with no newline.
+    private static async IAsyncEnumerable<string> ReadProgressAsync(StreamReader reader,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int maxRecordChars = 64 * 1024;
+        var block = new char[4096];
+        var record = new System.Text.StringBuilder();
+        while (true)
+        {
+            int count = await reader.ReadAsync(block.AsMemory(), ct);
+            if (count == 0) break;
+            int offset = 0;
+            while (offset < count)
+            {
+                int end = Array.IndexOf(block, '\n', offset, count - offset);
+                int length = (end < 0 ? count : end) - offset;
+                if (record.Length + length > maxRecordChars)
+                    throw new InvalidDataException("Docker progress record too large.");
+                record.Append(block, offset, length);
+                if (end < 0) break;
+                yield return record.ToString();
+                record.Clear();
+                offset = end + 1;
+            }
+        }
+        if (record.Length != 0) yield return record.ToString();
+    }
+
     public async Task<bool> PullImageProgressAsync(string imageName, Func<string, Task>? onLogChunk = null, CancellationToken cancellationToken = default)
     {
         try
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, $"/images/create?fromImage={Uri.EscapeDataString(imageName)}");
-            using var response = await _transport.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogError("Docker imaj çekme (pull) HTTP başarısız: {StatusCode} for {Image}", response.StatusCode, imageName);
-                return false;
-            }
-
-            using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            total.CancelAfter(TimeSpan.FromMinutes(30));
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(total.Token);
+            var timeout = TimeSpan.FromMinutes(2);
+            idle.CancelAfter(timeout);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/images/create?fromImage={Uri.EscapeDataString(imageName)}");
+            using var response = await _transport.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idle.Token);
+            response.EnsureSuccessStatusCode();
+            using var stream = await response.Content.ReadAsStreamAsync(idle.Token);
             using var reader = new StreamReader(stream);
-
-            string? line;
-            while (!cancellationToken.IsCancellationRequested && (line = await reader.ReadLineAsync(cancellationToken)) != null)
+            bool complete = false;
+            int remaining = 64 * 1024;
+            await foreach (string line in ReadProgressAsync(reader, idle.Token))
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
+                idle.CancelAfter(timeout);
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("error", out _) || root.TryGetProperty("errorDetail", out _))
+                    throw new InvalidDataException("Docker imaj indirme hatası bildirdi.");
 
-                string formattedLine = line;
-                try
+                string status = root.TryGetProperty("status", out var s) ? s.GetString() ?? "" : "";
+                string id = root.TryGetProperty("id", out var i) ? i.GetString() ?? "" : "";
+                string progress = root.TryGetProperty("progress", out var p) ? p.GetString() ?? "" : "";
+                // Docker emits a final image status after all layer progress and digest records.
+                complete = id.Length == 0 && (status.StartsWith("Status: Downloaded newer image for ", StringComparison.Ordinal)
+                    || status.StartsWith("Status: Image is up to date for ", StringComparison.Ordinal));
+                if (onLogChunk != null && remaining > 0 && status.Length > 0)
                 {
-                    using var doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-                    if (root.TryGetProperty("error", out var errProp))
-                    {
-                        var errMsg = errProp.GetString();
-                        if (onLogChunk != null) await onLogChunk($"\u001b[31mError: {errMsg}\u001b[0m\n");
-                        _logger.LogError("Docker pull hatası döndü: {Error}", errMsg);
-                        return false;
-                    }
-
-                    string status = root.TryGetProperty("status", out var sProp) ? sProp.GetString() ?? "" : "";
-                    string id = root.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
-                    string progress = root.TryGetProperty("progress", out var pProp) ? pProp.GetString() ?? "" : "";
-
-                    if (!string.IsNullOrEmpty(id))
-                    {
-                        formattedLine = $"{id}: {status} {progress}".TrimEnd();
-                    }
-                    else
-                    {
-                        formattedLine = status;
-                    }
-                }
-                catch
-                {
-                    // JSON ayrıştırılamazsa raw satırı ilet
-                }
-
-                if (onLogChunk != null && !string.IsNullOrWhiteSpace(formattedLine))
-                {
-                    await onLogChunk(formattedLine + "\n");
+                    string chunk = (id.Length > 0 ? $"{id}: {status} {progress}".TrimEnd() : status) + "\n";
+                    int length = Math.Min(remaining, chunk.Length);
+                    await onLogChunk(chunk[..length]).WaitAsync(idle.Token);
+                    remaining -= length;
                 }
             }
-
-            return true;
+            idle.Token.ThrowIfCancellationRequested();
+            return complete;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Docker imaj çekme (pull) başarısız: {Image}", imageName);
             if (onLogChunk != null)
             {
-                try { await onLogChunk($"\u001b[31mPull error: {ex.Message}\u001b[0m\n"); } catch { }
+                try { await onLogChunk($"\u001b[31mPull error: {ex.Message}\u001b[0m\n").WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
             }
             return false;
         }

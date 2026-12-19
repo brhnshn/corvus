@@ -40,11 +40,12 @@ public class DeployWebhookEndpointsTests
 
         public Task<DeploymentRecord> StartDeploymentAsync(string containerId, string triggerType, string triggeredBy, bool pullLatest = true, CancellationToken cancellationToken = default)
         {
+            if (containerId == "rejected") throw new InvalidOperationException();
             StartCalled = true;
             LastTargetId = containerId;
             var rec = new DeploymentRecord
             {
-                Id = "dep_test_webhook",
+                Id = "dep_" + containerId,
                 TargetId = containerId,
                 Status = "pending",
                 CurrentStep = "queued"
@@ -67,6 +68,7 @@ public class DeployWebhookEndpointsTests
 
         public Task WaitForCompletionAsync(string deploymentId, TimeSpan timeout, CancellationToken cancellationToken = default)
         {
+            if (deploymentId == "dep_slow") throw new TimeoutException();
             WaitForCompletionCalled = true;
             return Task.CompletedTask;
         }
@@ -101,5 +103,22 @@ public class DeployWebhookEndpointsTests
 
         await mockEngine.WaitForCompletionAsync(record.Id, TimeSpan.FromSeconds(120));
         Assert.True(mockEngine.WaitForCompletionCalled);
+    }
+
+    [Fact]
+    public async Task BatchWaitReportsEachOutcome()
+    {
+        var repo = new DeploymentEngineTests.MockDeploymentRepo();
+        await repo.CreateAsync(new() { Id = "dep_ok", Status = "success" });
+        await repo.CreateAsync(new() { Id = "dep_rollback", Status = "rolled_back" });
+        var result = await DeployWebhookEndpoints.DeployTargetsAsync(
+            ["ok", "rollback", "rejected", "missing", "slow"], ["registry"], true, true, new MockEngine(), repo, NullLogger.Instance, default);
+        Assert.False(result.Success);
+        Assert.Equal("ok", Assert.Single(result.RestartedContainers));
+        Assert.Equal("rolled_back", result.Outcomes["rollback"]);
+        Assert.Equal("rejected", result.Outcomes["rejected"]);
+        Assert.Equal("unknown", result.Outcomes["missing"]);
+        Assert.Equal("timeout", result.Outcomes["slow"]);
+        Assert.Equal("check_failed", result.Outcomes["registry"]);
     }
 }

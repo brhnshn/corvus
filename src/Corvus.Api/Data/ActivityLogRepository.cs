@@ -49,7 +49,7 @@ public class ActivityLogRepository : IActivityLogRepository
         using var conn = _db.CreateConnection();
         const string sql = @"
             INSERT INTO activity_logs (id, actor_username, action_type, category, target_resource, details_json, ip_address, system_id, created_at)
-            VALUES (@Id, @ActorUsername, @ActionType, @Category, @TargetResource, @DetailsJson, @IpAddress, @SystemId, @CreatedAt);";
+            VALUES (@Id, @ActorUsername, @ActionType, @Category, @TargetResource, @DetailsJson, @IpAddress, @SystemId, @CreatedAt) ON CONFLICT(id) DO NOTHING;";
 
         await conn.ExecuteAsync(sql, new
         {
@@ -70,7 +70,7 @@ public class ActivityLogRepository : IActivityLogRepository
         using var conn = _db.CreateConnection();
         const string sql = @"
             INSERT INTO activity_logs (id, actor_username, action_type, category, target_resource, details_json, ip_address, system_id, created_at)
-            VALUES (@Id, @ActorUsername, @ActionType, @Category, @TargetResource, @DetailsJson, @IpAddress, @SystemId, @CreatedAt);";
+            VALUES (@Id, @ActorUsername, @ActionType, @Category, @TargetResource, @DetailsJson, @IpAddress, @SystemId, @CreatedAt) ON CONFLICT(id) DO NOTHING;";
 
         var paramsList = entries.Select(e => new
         {
@@ -85,7 +85,9 @@ public class ActivityLogRepository : IActivityLogRepository
             CreatedAt = e.CreatedAt.ToString("o")
         });
 
-        await conn.ExecuteAsync(sql, paramsList);
+        using var tx = conn.BeginTransaction();
+        await conn.ExecuteAsync(sql, paramsList, tx);
+        tx.Commit();
     }
 
     public async Task<ActivityLogPagedResult> GetPagedAsync(int page = 1, int limit = 50, string? category = null, string? search = null, string? systemId = null)
@@ -93,23 +95,23 @@ public class ActivityLogRepository : IActivityLogRepository
         if (page < 1) page = 1;
         if (limit < 1) limit = 10;
         if (limit > 100) limit = 100;
-        int offset = (page - 1) * limit;
+        long offset = (page - 1L) * limit;
 
         using var conn = _db.CreateConnection();
 
         var whereClauses = new List<string>();
-        var parameters = new DynamicParameters();
+        string? searchPattern = null;
 
         if (!string.IsNullOrWhiteSpace(category) && category.ToLowerInvariant() != "all")
         {
             whereClauses.Add("category = @Category");
-            parameters.Add("Category", category.Trim().ToLowerInvariant());
+            category = category.Trim().ToLowerInvariant();
         }
 
         if (!string.IsNullOrWhiteSpace(systemId) && systemId.ToLowerInvariant() != "all")
         {
             whereClauses.Add("(system_id = @SystemId OR (@SystemId = 'local-host' AND (system_id IS NULL OR system_id = '' OR system_id = 'local-host')))");
-            parameters.Add("SystemId", systemId.Trim());
+            systemId = systemId.Trim();
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -119,25 +121,26 @@ public class ActivityLogRepository : IActivityLogRepository
                 .Replace("%", "\\%")
                 .Replace("_", "\\_");
             whereClauses.Add("(target_resource LIKE @Search ESCAPE '\\' OR actor_username LIKE @Search ESCAPE '\\' OR action_type LIKE @Search ESCAPE '\\')");
-            parameters.Add("Search", $"%{escapedSearch}%");
+            searchPattern = $"%{escapedSearch}%";
         }
 
         string whereSql = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
 
         string countSql = $"SELECT COUNT(*) FROM activity_logs {whereSql};";
-        int totalCount = await conn.ExecuteScalarAsync<int>(countSql, parameters);
+        var filters = new { Category = category, SystemId = systemId, Search = searchPattern };
+        int totalCount = await conn.ExecuteScalarAsync<int>(countSql, filters);
 
         string querySql = $@"
-            SELECT id, actor_username, action_type, category, target_resource, details_json, ip_address, system_id, created_at 
+            SELECT id, actor_username, action_type, category, target_resource, details_json, ip_address, created_at, system_id
             FROM activity_logs 
             {whereSql} 
             ORDER BY created_at DESC 
             LIMIT @Limit OFFSET @Offset;";
 
-        parameters.Add("Limit", limit);
-        parameters.Add("Offset", offset);
-
-        var rows = await conn.QueryAsync<ActivityLogDbRow>(querySql, parameters);
+        var rows = await conn.QueryAsync<ActivityLogDbRow>(querySql, new
+        {
+            filters.Category, filters.SystemId, filters.Search, Limit = limit, Offset = offset
+        });
         var items = rows.Select(MapToModel).ToList();
 
         return new ActivityLogPagedResult

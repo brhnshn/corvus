@@ -3,6 +3,62 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [2.0.0]
+
+- Local process termination requires systemd permission. Session cookies use the trusted request scheme. Releases require the current main revision.
+
+- Added the animated setup flow, MCP presets and illustrated installation guides. Legacy Compose routes honor local permissions. Remote resource updates remain independent of local Docker permissions.
+
+### Upgrade notes
+
+- For a new 2.0 Hub, run `docker compose exec corvus ./Corvus.Api --setup-code` on the server. Enter the single-use code within ten minutes, review checks, choose local permissions and optionally connect MCP. Management permissions and MCP start off. Installations with existing users skip this flow. Environment-only administrator credentials are no longer accepted.
+- Compose defaults to loopback. Review `CORVUS_BIND_ADDRESS` and proxy routing. Native systemd and journal access require `CORVUS_SYSTEMD_ENABLED=true` on each participating machine.
+
+### Changed
+- Added opt-in Linux host setup for the Docker Hub service and local access checks in MCP settings.
+- Short screens now scroll the sidebar without shrinking navigation rows. Dashboard cards have more space and container filters wrap on desktop.
+- The Kuzgun dark theme now covers the dashboard, tools, settings, sign-in and public status pages. CPU and RAM previews share the existing one-hour history request. Both dashboard views remain available.
+
+### Added
+- Manage assistant access under Settings with searchable permissions, target restrictions, key rotation and ready-to-copy Codex and Claude Code configuration.
+- [MCP connections](docs/mcp.md) expose panel operations through the Hub with client-specific targets, approvals, audit history, expiring credentials and optional full access. Read RAM without opening a terminal. Scope container actions by ID and revoke active connections from Settings.
+- Paged large Docker lists and bound SQLite inventory queries through a single JSON parameter. Restored schedules require explicit reactivation.
+- Updated mobile navigation, theme controls, shared forms and admin links across the application.
+- Manage files inside a dedicated opt-in root on the selected host. [Setup](docs/files.md).
+- Schedule automations pinned to a specific host and container. Enable, run and review previous executions from the automation page.
+- Create, verify and stage Hub SQLite snapshots for recovery from Backups. [Recovery guide](docs/backups.md).
+- Docker inventory now supports image pulls, volume and network creation, network attachments and confirmed removal. Target and admin permissions are checked for each operation.
+- Admins can inspect processes, storage, cron and systemd timers on each system. Signalling processes and managing timers require explicit permission. [Setup](docs/system-tools.md).
+- Admins can open SSH terminals for preconfigured hosts. Each target has a separate identity and host key. See the [SSH guide](docs/ssh.md).
+- The mobile dock shows four shortcuts, More and the active system. The Panel layout uses the left sidebar on desktop. Switch between Panel and classic in the desktop header or the mobile More menu. Your browser remembers the choice.
+- Admins can edit explicitly allowed external Compose projects in place. File order, environment files and revisions are checked.
+- Admins can manage remote container resources and open terminals on agents that opt in. Read-only image, volume and network lists load on demand.
+- The dashboard reports Docker, Compose, systemd and journal access on the selected Hub or agent. Available actions reflect user roles, the read-only monitoring profile, outdated agents and connectivity.
+- Admins can list existing Compose projects in place and see why the agent cannot manage a project. Read-only inventory omits file paths and contents.
+- Admins can follow local and remote systemd journals. The viewer polls by cursor, preserves repeated entries and stops when closed. The snapshot API remains available on older agents that support it.
+- Admins can edit and apply an existing remote `stacks/<project>/compose.yaml` and its optional `.env` when the Docker labels match the agent-managed directory and single file. Save and apply require revisions from the selected node. Upgrade older agents to enable remote editing.
+
+### Performance
+- Long container lists render the first 100 rows. List polling pauses in hidden tabs and bursts of container events are combined.
+
+### Fixed
+- Compose and the API use the same explicit Docker endpoint on Windows. Empty endpoint values are rejected.
+- Upgrades of existing databases stop if a verified SQLite snapshot cannot be saved before migration 021.
+- Agent promotion now waits for the expected Hub build. Deployment failures after handoff no longer trigger an automatic Hub downgrade.
+- The Hub rejects Compose projects that declare a different environment file before opening the default `.env`. Remote replies must match the system and connection that received the request.
+- Protect container identity, mounts and backups during replacement. Reject incomplete image pulls, stale Compose revisions and unsupported remote operations.
+- Preserve monitoring history across transient inventory failures and correct metric windows, session persistence and live updates.
+- On startup, the Hub checks container identity, image, mounts and health before accepting an interrupted replacement. It restores the previous state when safe, preserves backups and flags ambiguous cases for review. If Docker is unavailable, it retries in the background and keeps the affected target locked.
+
+### Changed
+- Move Hub, agent and tests to .NET 10. Verify readiness and the deployed build before completing a release. Exclude debug symbols from runtime images.
+- The Compose API now requires revision checks. Configure CORVUS_READY_URL before publishing.
+- Hub and agent Native AOT builds limit parallelism. For smaller local builders, the Hub accepts `--build-arg CORVUS_COMPACT_BUILD=true` to skip analyzers and debug symbols. Standard CI builds keep both.
+- Before promotion, the release workflow verifies each image targets the correct executable and matches the GNU build ID of each Hub and agent binary to its own `.dbg` file.
+- Before upgrading, save a consistent SQLite backup and both previous image digests. To return to 1.6.26, restore the matching database in a separate directory. The old metric writer can fail on the new schema.
+
 ## [1.6.26] - 2026-12-14 — Trivy Gate, Patched Base Images & Container Healthchecks
 
 ### Security

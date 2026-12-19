@@ -1,3 +1,4 @@
+import { useAccess } from '../../../hooks/useCapabilities';
 import React from 'react';
 import { Save, Rocket, RotateCw } from 'lucide-react';
 import { useI18n } from '../../../i18n';
@@ -28,6 +29,7 @@ export const ComposeModalFooter: React.FC<ComposeModalFooterProps> = ({
   onDeploy
 }) => {
   const { t } = useI18n();
+  const { allows } = useAccess();
 
   return (
     <div className="px-5 py-3.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-3">
@@ -68,7 +70,7 @@ export const ComposeModalFooter: React.FC<ComposeModalFooterProps> = ({
               variant="cloud"
               size="sm"
               onClick={onDeploy}
-              disabled={loading || saving || deploying || hasTabWarning}
+              disabled={!allows('compose.manage') || loading || saving || deploying || hasTabWarning}
               isLoading={deploying}
               icon={<Rocket className="w-3.5 h-3.5" />}
             >

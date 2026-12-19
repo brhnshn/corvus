@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { api, type Service } from '../../api/client';
+import { api, invalidateCache, type Service } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { useLoadEffect } from '../../hooks/useLoadEffect';
 import { useToast } from '../../components/ui/ToastContext';
@@ -18,26 +18,29 @@ export const useServicesData = () => {
   const { systemId: activeSystemId, systemName: activeSystemName } = useActiveSystem();
 
   const isMountedRef = useRef(true);
+  const latest = useRef(0);
 
   const loadServices = useCallback(async (isManual = false) => {
+    const ticket = ++latest.current;
+    if (isManual) invalidateCache('/services');
     if (isManual && isMountedRef.current) setRefreshing(true);
     try {
       const data = await api.getServices();
-      if (isMountedRef.current) setServices(data);
+      if (isMountedRef.current && ticket === latest.current) setServices(data);
     } catch (err: unknown) {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && ticket === latest.current) {
         toast.error(t('services.loadFailed'));
         console.error('Servisler yüklenemedi', err);
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && ticket === latest.current) {
         setLoading(false);
-        if (isManual) setRefreshing(false);
+        setRefreshing(false);
       }
     }
   }, [toast, t]);
 
-  useLoadEffect(loadServices);
+  useLoadEffect(loadServices, true);
 
   useEffect(() => {
     isMountedRef.current = true;

@@ -35,7 +35,7 @@ export const IncidentCard: React.FC<IncidentCardProps> = ({
           <span className="p-1.5 rounded-xl bg-white/[0.06] border border-white/10">
             {style.icon}
           </span>
-          <h3 className="font-bold text-base text-[#eceef6]">
+          <h3 className="font-bold text-base text-text-primary">
             {incident.title}
           </h3>
           <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${style.badge}`}>
@@ -45,7 +45,7 @@ export const IncidentCard: React.FC<IncidentCardProps> = ({
             className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
               isResolved
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                : 'bg-white/[0.08] text-[#d5d5dc] border-white/15'
+                : 'bg-white/[0.08] text-cloud-200 border-white/15'
             }`}
           >
             {getStatusText(incident.status, t)}
@@ -72,14 +72,14 @@ export const IncidentCard: React.FC<IncidentCardProps> = ({
           )}
           <button
             onClick={() => onEdit(incident)}
-            className="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#9ba0b5] hover:text-[#eceef6] transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
             title={t('common.edit')}
           >
             <Edit3 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDelete(incident.id)}
-            className="p-1.5 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 text-[#9ba0b5] hover:text-rose-300 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 text-text-secondary hover:text-rose-300 transition-colors cursor-pointer"
             title={t('common.delete')}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -87,13 +87,13 @@ export const IncidentCard: React.FC<IncidentCardProps> = ({
         </div>
       </div>
 
-      <p className="text-sm text-[#9ba0b5] leading-relaxed whitespace-pre-line break-words pl-0 sm:pl-10">
+      <p className="text-sm text-text-secondary leading-relaxed whitespace-pre-line break-words pl-0 sm:pl-10">
         {incident.message}
       </p>
 
-      <div className="flex flex-wrap items-center gap-4 text-xs text-[#9ba0b5] pt-2 border-t border-white/10 pl-0 sm:pl-10">
+      <div className="flex flex-wrap items-center gap-4 text-xs text-text-secondary pt-2 border-t border-white/10 pl-0 sm:pl-10">
         <span className="flex items-center gap-1">
-          <Clock className="w-3.5 h-3.5 text-[#9ba0b5]" />
+          <Clock className="w-3.5 h-3.5 text-text-secondary" />
           {t('incidents.createdAt')}: {formatDate(incident.createdAt)}
         </span>
         {incident.resolvedAt && (

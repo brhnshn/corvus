@@ -52,7 +52,7 @@ export const ContainerDeploymentsTab: React.FC<ContainerDeploymentsTabProps> = (
               variant="primary"
               size="sm"
               onClick={onTriggerDeploy}
-              icon={<Rocket className="w-3.5 h-3.5 text-indigo-300" />}
+              icon={<Rocket className="w-3.5 h-3.5 text-cloud-200" />}
             >
               {t('deployments.triggerDeploy')}
             </Button>

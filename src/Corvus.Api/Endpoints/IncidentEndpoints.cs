@@ -19,6 +19,8 @@ public static class IncidentEndpoints
 
         group.MapPost("/", async (CreateIncidentRequest req, IIncidentRepository repo) =>
         {
+            if (!IncidentFields.Valid(req.Status, req.Severity))
+                return Results.BadRequest(new GenericApiResponse(false, "Invalid status or severity."));
             if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Message))
             {
                 return Results.BadRequest(new GenericApiResponse(false, "Title and Message are required."));
@@ -30,6 +32,8 @@ public static class IncidentEndpoints
 
         group.MapPut("/{id}", async (string id, UpdateIncidentRequest req, IIncidentRepository repo) =>
         {
+            if (!IncidentFields.Valid(req.Status, req.Severity))
+                return Results.BadRequest(new GenericApiResponse(false, "Invalid status or severity."));
             if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Message))
             {
                 return Results.BadRequest(new GenericApiResponse(false, "Title and Message are required."));

@@ -18,28 +18,28 @@ export const PublicStatusIncidentBanner: React.FC<PublicStatusIncidentBannerProp
     switch (severity) {
       case 'critical':
         return {
-          container: 'surface border-[#f87171]/40 text-[#eceef6]',
-          badge: 'bg-[#f87171]/20 text-[#f87171] border-[#f87171]/40',
-          icon: <AlertOctagon className="w-5 h-5 text-[#f87171] shrink-0 mt-0.5" />
+          container: 'surface border-status-down/40 text-text-primary',
+          badge: 'bg-status-down/20 text-status-down border-status-down/40',
+          icon: <AlertOctagon className="w-5 h-5 text-status-down shrink-0 mt-0.5" />
         };
       case 'maintenance':
         return {
-          container: 'surface border-[#818cf8]/40 text-[#eceef6]',
-          badge: 'bg-[#818cf8]/20 text-[#818cf8] border-[#818cf8]/40',
-          icon: <Wrench className="w-5 h-5 text-[#818cf8] shrink-0 mt-0.5" />
+          container: 'surface border-cloud-200/40 text-text-primary',
+          badge: 'bg-cloud-200/20 text-cloud-200 border-cloud-200/40',
+          icon: <Wrench className="w-5 h-5 text-cloud-200 shrink-0 mt-0.5" />
         };
       case 'warning':
         return {
-          container: 'surface border-[#fbbf24]/40 text-[#eceef6]',
-          badge: 'bg-[#fbbf24]/20 text-[#fbbf24] border-[#fbbf24]/40',
-          icon: <AlertTriangle className="w-5 h-5 text-[#fbbf24] shrink-0 mt-0.5" />
+          container: 'surface border-status-warn/40 text-text-primary',
+          badge: 'bg-status-warn/20 text-status-warn border-status-warn/40',
+          icon: <AlertTriangle className="w-5 h-5 text-status-warn shrink-0 mt-0.5" />
         };
       case 'info':
       default:
         return {
-          container: 'surface border-white/20 text-[#eceef6]',
-          badge: 'bg-white/10 text-[#d5d5dc] border-white/20',
-          icon: <Info className="w-5 h-5 text-[#d5d5dc] shrink-0 mt-0.5" />
+          container: 'surface border-white/20 text-text-primary',
+          badge: 'bg-white/10 text-cloud-200 border-white/20',
+          icon: <Info className="w-5 h-5 text-cloud-200 shrink-0 mt-0.5" />
         };
     }
   };
@@ -77,7 +77,7 @@ export const PublicStatusIncidentBanner: React.FC<PublicStatusIncidentBannerProp
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-1">
                   {incident.isPinned && (
-                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-[8px] bg-white/[0.08] text-[#d5d5dc] font-medium border border-white/15">
+                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-[8px] bg-white/[0.08] text-cloud-200 font-medium border border-white/15">
                       <Pin className="w-3 h-3" />
                       <span>{t('incidents.pinnedBadge')}</span>
                     </span>
@@ -90,8 +90,8 @@ export const PublicStatusIncidentBanner: React.FC<PublicStatusIncidentBannerProp
                   <span
                     className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-[8px] border font-medium ${
                       isResolved
-                        ? 'bg-[#34d399]/15 text-[#34d399] border-[#34d399]/30'
-                        : 'bg-white/[0.06] text-[#9ba0b5] border-white/10'
+                        ? 'bg-status-up/15 text-status-up border-status-up/30'
+                        : 'bg-white/[0.06] text-text-secondary border-white/10'
                     }`}
                   >
                     {isResolved ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
@@ -99,20 +99,20 @@ export const PublicStatusIncidentBanner: React.FC<PublicStatusIncidentBannerProp
                   </span>
                 </div>
 
-                <h3 className="text-sm sm:text-base font-bold text-[#eceef6] mt-1">{incident.title}</h3>
+                <h3 className="text-sm sm:text-base font-bold text-text-primary mt-1">{incident.title}</h3>
 
                 {incident.message && (
-                  <p className="text-xs sm:text-sm text-[#9ba0b5] mt-1.5 whitespace-pre-wrap leading-relaxed">
+                  <p className="text-xs sm:text-sm text-text-secondary mt-1.5 whitespace-pre-wrap leading-relaxed">
                     {incident.message}
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#9ba0b5] font-mono mt-3 pt-2.5 border-t border-white/10">
+                <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-secondary font-mono mt-3 pt-2.5 border-t border-white/10">
                   <span>
                     {t('incidents.startedAt')}: {new Date(incident.createdAt).toLocaleString()}
                   </span>
                   {incident.resolvedAt && (
-                    <span className="text-[#34d399]">
+                    <span className="text-status-up">
                       {t('incidents.statuses.resolved')}: {new Date(incident.resolvedAt).toLocaleString()}
                     </span>
                   )}

@@ -47,6 +47,36 @@ public class DockerExecCreateResponse
 
 public class DockerContainerCreateRequest
 {
+    [JsonPropertyName("Healthcheck")]
+    public JsonElement? Healthcheck { get; set; }
+
+    [JsonPropertyName("ExposedPorts")]
+    public JsonElement? ExposedPorts { get; set; }
+
+    [JsonPropertyName("StopSignal")]
+    public JsonElement? StopSignal { get; set; }
+
+    [JsonPropertyName("StopTimeout")]
+    public JsonElement? StopTimeout { get; set; }
+
+    [JsonPropertyName("Tty")]
+    public JsonElement? Tty { get; set; }
+
+    [JsonPropertyName("OpenStdin")]
+    public JsonElement? OpenStdin { get; set; }
+
+    [JsonPropertyName("StdinOnce")]
+    public JsonElement? StdinOnce { get; set; }
+
+    [JsonPropertyName("AttachStdin")]
+    public JsonElement? AttachStdin { get; set; }
+
+    [JsonPropertyName("AttachStdout")]
+    public JsonElement? AttachStdout { get; set; }
+
+    [JsonPropertyName("AttachStderr")]
+    public JsonElement? AttachStderr { get; set; }
+
     [JsonPropertyName("Image")]
     public string? Image { get; set; }
 

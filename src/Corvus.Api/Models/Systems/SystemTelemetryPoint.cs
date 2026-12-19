@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Runtime.InteropServices;
 
 namespace Corvus.Api.Models.Systems;
@@ -9,18 +10,30 @@ namespace Corvus.Api.Models.Systems;
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
 public readonly struct SystemTelemetryPoint
 {
+    [JsonInclude]
     public readonly long TimestampUnixSeconds;   // 8 bytes
+    [JsonInclude]
     public readonly float CpuPercent;            // 4 bytes
+    [JsonInclude]
     public readonly ushort CpuCores;             // 2 bytes
     public readonly ushort Padding1;             // 2 bytes
+    [JsonInclude]
     public readonly long RamUsedBytes;           // 8 bytes
+    [JsonInclude]
     public readonly long RamTotalBytes;          // 8 bytes
+    [JsonInclude]
     public readonly long DiskUsedBytes;          // 8 bytes
+    [JsonInclude]
     public readonly long DiskTotalBytes;         // 8 bytes
+    [JsonInclude]
     public readonly long NetRxBytesSec;          // 8 bytes
+    [JsonInclude]
     public readonly long NetTxBytesSec;          // 8 bytes
+    [JsonInclude]
     public readonly float LoadAvg1m;             // 4 bytes
+    [JsonInclude]
     public readonly float LoadAvg5m;             // 4 bytes
+    [JsonInclude]
     public readonly float LoadAvg15m;            // 4 bytes
     public readonly uint Flags;                  // 4 bytes
     public readonly long Reserved1;              // 8 bytes

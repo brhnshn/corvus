@@ -44,6 +44,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={loading ? () => {} : onClose}
+      showCloseButton={!loading}
       title={title}
       icon={icon ?? defaultIcon}
       maxWidth="max-w-md"
@@ -57,7 +58,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
         {children && <div className="space-y-2.5">{children}</div>}
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border-hairline)]">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-[var(--border-hairline)]">
           <Button
             type="button"
             variant="secondary"

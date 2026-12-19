@@ -1,0 +1,106 @@
+.setup-screen {
+  --setup-ease: cubic-bezier(.2,.75,.16,1);
+  --setup-muted: #afb7c2;
+  --setup-border: #ffffff23;
+  position: relative; isolation: isolate; height: 100dvh; overflow: auto;
+  display: flex; flex-direction: column; font-size: 15px; line-height: 1.5;
+  color: #f4f6fa; background: #080a0d; letter-spacing: -.02em;
+}
+.setup-header,.setup-header b,.setup-actions,.setup-bottom,.setup-bottom ol {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.setup-header { min-height: 84px; padding: 0 clamp(20px,4.4vw,90px); }
+.setup-header b { font-size: 23px; margin-right: auto; font-weight: 600; letter-spacing: -.06em; }
+.setup-header .btn { color: var(--setup-muted); min-height: 40px; }
+.setup-header .btn:last-child { width: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--setup-border); }
+.setup-header .btn:hover { color: white; }
+.setup-bottom { min-height: 60px; }
+.setup-bottom ol { gap: 5px; }
+.setup-bottom li { width: 22px; height: 3px; border-radius: 4px; background: #34383d; }
+.setup-bottom li[data-done=true] { background: #dce3e9; }
+.setup-wrap { flex: 1; display: grid; grid-template-columns: minmax(0,1fr); place-items: center; padding: 20px 22px; }
+.setup-card { width: min(100%,540px); min-width: 0; overflow-wrap: anywhere; }
+.setup-screen[data-step="0"] .setup-card { text-align: center; width: 100%; padding-bottom: 6vh; }
+.setup-screen[data-step="4"] .setup-card { width: min(100%,930px); }
+.setup-count { font-size: 13px; margin: 15px 0 9px; font-variant-numeric: tabular-nums; }
+.setup-count,.setup-lead,.setup-claim > p,.setup-fields > p { text-align: center; color: var(--setup-muted); text-wrap: balance; }
+.setup-card h1 {
+  text-align: center; font-size: clamp(32px,4vw,49px); line-height: 1.12; letter-spacing: -.061em;
+  font-weight: 550; text-wrap: balance; outline: 0; color: inherit; margin: 0;
+}
+.setup-screen[data-step="0"] h1 {
+  font-size: clamp(44px,5.6vw,88px); background: linear-gradient(176deg,#fff 32%,#bcc6cf 110%);
+  color: transparent; background-clip: text;
+}
+.setup-lead { font-size: 16px; margin: 15px 0 23px; }
+.setup-screen[data-step="0"] .setup-lead { font-size: clamp(17px,1.45vw,22px); margin: 20px 0 37px; }
+.setup-card .setup-actions { flex-wrap: wrap; margin: 25px auto 0; }
+.setup-card .setup-actions .btn,.setup-claim > .btn,.setup-card .setup-start {
+  min-height: 48px; padding: 0 21px; font-size: 15px; border-radius: 99px; gap: 14px; letter-spacing: -.02em;
+}
+.setup-card .setup-start { min-height: 55px; padding: 0 27px; font-size: 16px; }
+.setup-card :is(.setup-actions,.setup-claim) > .btn-cloud,.setup-card .btn-cloud.setup-start {
+  background: linear-gradient(#f2f5f8,#ced4dc); color: #11161b; transition: transform .25s;
+}
+.setup-card :is(.setup-actions,.setup-claim) > .btn-cloud:hover:enabled,.setup-card .setup-start:hover {
+  transform: translateY(-2px); background: #fff;
+}
+.setup-claim,.setup-fields,.setup-choices { margin: 20px auto 0; width: min(100%,480px); min-width: 0; }
+.setup-claim { max-width: 422px; display: grid; gap: 14px; font-size: 14px; }
+.setup-claim > .btn { justify-self: center; margin-top: 9px; }
+.setup-claim .input { min-height: 44px; border-radius: 12px; font-size: 16px; }
+.setup-card :is(details,.setup-claim) > code {
+  display: block; font-size: 13px; padding: 13px; background: #05070988; border: 1px solid var(--setup-border);
+  border-radius: 11px; user-select: all; text-align: center; white-space: pre-wrap;
+}
+.setup-card [role=alert] { color: var(--status-down); text-align: center; margin-top: 15px; }
+.setup-fields { font-size: 13px; }
+.setup-fields > * + * { margin-top: 14px; }
+.setup-fields > .btn { display: flex; margin-inline: auto; }
+.setup-fields > label { line-height: 1.6; }
+.setup-item,.setup-total {
+  display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 11px 4px;
+  border-bottom: 1px solid var(--setup-border);
+}
+.setup-total { justify-content: space-between; }
+.setup-item > div { flex: 1; min-width: 0; }
+.setup-item strong,.setup-choices strong { font-size: 15px; font-weight: 550; }
+.setup-item p,.setup-choices small { display: block; color: var(--setup-muted); margin-top: 3px; font-size: 13px; }
+.setup-item span { color: var(--setup-muted); max-width: 38%; text-align: right; }
+.setup-item > svg { flex: none; }
+.setup-item > input[type=checkbox] {
+  flex: none; appearance: none; background: #353a42; width: 42px; height: 24px; cursor: pointer;
+  border: none; border-radius: 99px; padding: 3px; transition: background .25s;
+}
+.setup-item > input[type=checkbox]::before {
+  content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: #ccd3db;
+  transition: transform .32s var(--setup-ease);
+}
+.setup-item > input[type=checkbox]:checked { background: #d9dfe6; }
+.setup-item > input[type=checkbox]:checked::before { transform: translateX(18px); background: #16191d; }
+.setup-item input:disabled { opacity: .5; cursor: not-allowed; }
+.setup-choices .btn {
+  width: 100%; height: auto; padding: 17px 12px; gap: 16px; text-align: left; white-space: normal;
+  border-bottom: 1px solid var(--setup-border); border-radius: 0; color: inherit;
+}
+.setup-choices .btn span { flex: 1; }
+.setup-choices .btn svg { flex: none; }
+@media(max-height:750px),(max-width:640px) {
+  .setup-header { min-height: 64px; }
+  .setup-bottom { min-height: 40px; }
+  .setup-wrap { padding: 10px 20px; }
+  .setup-orbit { width: 210px; margin-bottom: 14px; }
+  .setup-motif span { width: 48px; height: 48px; border-radius: 16px; }
+  .setup-count { margin: 9px 0 6px; }
+  .setup-card h1 { font-size: clamp(30px,5vw,38px); }
+  .setup-item { min-height: 42px; padding: 8px 3px; gap: 10px; }
+  .setup-card .setup-actions { margin-top: 16px; gap: 4px; }
+  .setup-card .setup-actions .btn { padding: 0 13px; font-size: 14px; gap: 8px; }
+  .setup-claim,.setup-fields { margin-top: 13px; }
+  .setup-claim { gap: 9px; }
+}
+@media(forced-colors:active) {
+  .setup-item > input[type=checkbox] { appearance: auto; }
+  .setup-item > input[type=checkbox]::before { display: none; }
+  .setup-screen[data-step="0"] h1 { color: CanvasText; }
+}

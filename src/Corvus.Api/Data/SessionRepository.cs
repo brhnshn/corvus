@@ -49,9 +49,9 @@ public class SessionRepository : ISessionRepository
             return (false, null, DateTime.MinValue);
         }
 
-        if (DateTime.TryParse(row.expires_at, out var parsedExpires))
+        if (DateTimeOffset.TryParse(row.expires_at, out var parsedExpires))
         {
-            return (true, row.username, parsedExpires);
+            return (true, row.username, parsedExpires.UtcDateTime);
         }
 
         return (true, row.username, DateTime.MinValue);

@@ -1,4 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { PanelMode, readLayout } from './layoutMode';
+import { StatusDot } from '../ui/StatusDot';
+import { systemStatusToDot } from '../../hooks/useActiveSystemStatus';
+import { useI18n } from '../../i18n';
 import { Sidebar, type PageId } from '../Sidebar';
 import { BottomNav } from '../BottomNav';
 import { ToastProvider } from '../ui/Toast';
@@ -30,17 +34,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 }) => {
   const { systemName: activeSystemName } = useActiveSystem();
 
+  const { t } = useI18n();
+  const [panel, setPanel] = useState(readLayout);
+  function switchLayout() {
+    try { localStorage.setItem('corvus_layout', panel ? 'classic' : 'panel'); }
+    catch { /* Still allow a temporary preview if storage is disabled. */ }
+    setPanel(!panel);
+  }
   const activeSystemStatus = useActiveSystemStatus();
 
   // Sayfa değişince yeni sayfa önceki sayfanın kaydırma konumunda açılmasın
   const pageBodyRef = useRef<HTMLElement>(null);
   useEffect(() => {
     pageBodyRef.current?.scrollTo?.({ top: 0 });
-  }, [currentPage]);
+  }, [currentPage, panel]);
 
   return (
     <ToastProvider>
-      <div className="shell selection:bg-[var(--cloud-300)] selection:text-[var(--bg-canvas)]">
+      <div data-layout="kuzgun" className="shell selection:bg-[var(--cloud-300)] selection:text-[var(--bg-canvas)]">
         {/* Desktop & Collapsible Sidebar - Permanently Visible */}
         <Sidebar
           currentPage={currentPage}
@@ -53,6 +64,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {/* Main Workspace Area (Header + Scrollable Page Body) */}
         <div className="workspace">
           <Header
+            panel={panel}
+            switchLayout={currentPage === 'dashboard' ? switchLayout : undefined}
             currentPage={currentPage}
             onSelectPage={onSelectPage}
             activeSystemName={activeSystemName}
@@ -64,16 +77,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onLogout={onLogout}
           />
 
-          <main ref={pageBodyRef} className="page-body">
-            <div className={`w-full mx-auto pb-24 lg:pb-12 ${currentPage === 'systems' ? 'max-w-[1440px]' : currentPage === 'settings' ? 'max-w-5xl' : 'max-w-[1240px]'}`}>
-              {children}
+          <main ref={pageBodyRef} className="page-body" data-page={currentPage}>
+            <div key={currentPage} className={`w-full mx-auto pb-6 lg:pb-12 ${currentPage === 'systems' ? 'max-w-[1440px]' : currentPage === 'settings' ? 'max-w-5xl' : 'max-w-[1440px]'}`}>
+              <PanelMode.Provider value={panel}>{children}</PanelMode.Provider>
             </div>
           </main>
-        </div>
-
-        {/* Mobile Bottom Navigation Bar */}
-        <div className="lg:hidden">
-          <BottomNav currentPage={currentPage} onSelectPage={onSelectPage} />
+          <div className="cv-context">
+            <span><StatusDot status={systemStatusToDot(activeSystemStatus)} size={7} />
+              <b>{activeSystemName}</b></span>
+            <span>{currentPage === 'systems' ? t('nav.fleet') : t('nav.activeNode')}</span>
+          </div>
+          <BottomNav currentPage={currentPage} onSelectPage={onSelectPage} panel={panel}
+            systemName={activeSystemName} switchLayout={currentPage === 'dashboard' ? switchLayout : undefined} onLogout={onLogout}
+            onRefresh={onRefresh} isRefreshing={isRefreshing} onOpenCommandPalette={onOpenCommandPalette} />
         </div>
       </div>
     </ToastProvider>

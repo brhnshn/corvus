@@ -3,7 +3,7 @@ using Corvus.Api.Models.Deployments;
 
 namespace Corvus.Api.Data;
 
-public class DeploymentRepository : IDeploymentRepository
+public partial class DeploymentRepository : IDeploymentRepository
 {
     private readonly IDbConnectionFactory _db;
 
@@ -38,7 +38,7 @@ public class DeploymentRepository : IDeploymentRepository
                 status = CASE WHEN status = 'pending' THEN 'in_progress' ELSE status END
             WHERE id = @id";
 
-        await conn.ExecuteAsync(sql, new { id, step });
+        if (await conn.ExecuteAsync(sql, new { id, step }) != 1) throw new InvalidOperationException("Dağıtım bulunamadı.");
     }
 
     public async Task CompleteAsync(string id, string status, string? newDigest, long durationMs, string? error, string? logOutput)
@@ -56,7 +56,8 @@ public class DeploymentRepository : IDeploymentRepository
                 completed_at = @completedAt
             WHERE id = @id";
 
-        await conn.ExecuteAsync(sql, new { id, status, newDigest, durationMs, error, logOutput, completedAt });
+        if (await conn.ExecuteAsync(sql, new { id, status, newDigest, durationMs, error, logOutput, completedAt }) != 1)
+            throw new InvalidOperationException("Dağıtım sonucu kaydedilemedi.");
     }
 
     public async Task<DeploymentRecord?> GetByIdAsync(string id)
@@ -107,7 +108,6 @@ public class DeploymentRepository : IDeploymentRepository
                     new_digest AS NewDigest,
                     duration_ms AS DurationMs,
                     error_message AS ErrorMessage,
-                    log_output AS LogOutput,
                     created_at AS CreatedAt,
                     completed_at AS CompletedAt
                 FROM deployments
@@ -116,7 +116,7 @@ public class DeploymentRepository : IDeploymentRepository
                 LIMIT @limit";
 
             var rows = await conn.QueryAsync<DeploymentRecord>(sql, new { targetId, limit });
-            return rows.AsList();
+            return rows.BufferedList();
         }
         else
         {
@@ -135,7 +135,6 @@ public class DeploymentRepository : IDeploymentRepository
                     new_digest AS NewDigest,
                     duration_ms AS DurationMs,
                     error_message AS ErrorMessage,
-                    log_output AS LogOutput,
                     created_at AS CreatedAt,
                     completed_at AS CompletedAt
                 FROM deployments
@@ -143,7 +142,7 @@ public class DeploymentRepository : IDeploymentRepository
                 LIMIT @limit";
 
             var rows = await conn.QueryAsync<DeploymentRecord>(sql, new { limit });
-            return rows.AsList();
+            return rows.BufferedList();
         }
     }
 
@@ -159,20 +158,10 @@ public class DeploymentRepository : IDeploymentRepository
                 current_step = 'failed',
                 error_message = 'Sunucu yeniden başlatıldığı veya işlem zaman aşımına uğradığı için yarıda kesildi.',
                 completed_at = @completedAt
-            WHERE status IN ('pending', 'in_progress', 'pulling', 'recreating', 'healthcheck')";
+            WHERE status IN ('pending', 'in_progress', 'pulling', 'recreating', 'healthcheck')
+              AND NOT (status = 'in_progress' AND was_running IS NOT NULL)";
 
         await conn.ExecuteAsync(sqlStale, new { completedAt });
 
-        // 2. Corvus self-preservation: Corvus'u hedef alan herhangi bir askıda kalmış veya tamamlanmamış kaydı kapat
-        var sqlSelf = @"
-            UPDATE deployments
-            SET status = 'failed',
-                current_step = 'failed',
-                error_message = 'Corvus kendi kendini panelden dağıtamaz (Corvus Self-Preservation Guard).',
-                completed_at = @completedAt
-            WHERE (LOWER(target_name) LIKE '%corvus%' OR LOWER(image_name) LIKE '%corvus%')
-              AND status NOT IN ('failed', 'rolled_back')";
-
-        await conn.ExecuteAsync(sqlSelf, new { completedAt });
     }
 }

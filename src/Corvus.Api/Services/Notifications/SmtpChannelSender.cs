@@ -48,7 +48,8 @@ public class SmtpChannelSender : ISmtpChannelSender
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ayarlardan SMTP e-posta gönderimi başarısız.");
+            _logger.LogWarning("SMTP delivery failed ({Type})", ex.GetType().Name);
+            throw;
         }
     }
 

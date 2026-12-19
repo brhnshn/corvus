@@ -1,18 +1,15 @@
 import { createContext, useContext } from 'react';
-import { en } from './en';
-import { tr } from './tr';
+import { dictionaries } from './dictionaries';
+export { dictionaries } from './dictionaries';
 import type { Language, TranslationDictionary, TranslationKey } from './types';
 
 export interface I18nContextType {
   language: Language;
-  setLanguage: (lang: Language) => void;
+  setLanguage: (lang: Language) => Promise<boolean>;
+  pendingLanguage?: Language;
+  failedLanguage?: Language;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }
-
-export const dictionaries: Record<Language, TranslationDictionary> = {
-  en,
-  tr
-};
 
 export const I18nContext = createContext<I18nContextType | null>(null);
 
@@ -34,9 +31,10 @@ export const getInitialLanguage = (): Language => {
 };
 
 export const translateKey = (
-  dict: TranslationDictionary,
+  dict: TranslationDictionary | undefined,
   key: TranslationKey,
-  params?: Record<string, string | number>
+  params?: Record<string, string | number>,
+  missingEnglish?: () => void
 ): string => {
   const parts = key.split('.');
   let current: unknown = dict;
@@ -46,6 +44,7 @@ export const translateKey = (
       current = (current as Record<string, unknown>)[part];
     } else {
       // Fallback to English dictionary if key is missing in active language
+      if (!dictionaries.en) missingEnglish?.();
       let fallback: unknown = dictionaries.en;
       for (const fPart of parts) {
         if (fallback && typeof fallback === 'object' && fPart in fallback) {
@@ -76,7 +75,7 @@ export const translateKey = (
 
 const defaultContext: I18nContextType = {
   language: 'tr',
-  setLanguage: () => {},
+  setLanguage: async () => false,
   t: (key: TranslationKey, params?: Record<string, string | number>) =>
     translateKey(dictionaries.tr, key, params),
 };

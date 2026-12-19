@@ -16,16 +16,16 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   className = '',
 }) => {
   return (
-    <header className={`flex flex-wrap items-start justify-between gap-3 sm:gap-4 mb-3.5 sm:mb-4 animate-rv ${className}`}>
+    <header className={`kz-heading animate-rv ${className}`}>
       <div className="min-w-0">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-[-0.5px] text-[#eceef6] leading-tight">
+          <h1 className="kz-title">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle && (
-          <p className="text-[13px] text-[#9ba0b5] mt-1 leading-normal">
+          <p className="kz-subtitle">
             {subtitle}
           </p>
         )}

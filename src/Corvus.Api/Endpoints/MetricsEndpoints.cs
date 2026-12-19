@@ -46,6 +46,23 @@ public static class MetricsEndpoints
                     _ => 24
                 };
                 string since = DateTime.UtcNow.AddHours(-hours).ToString("o");
+                if (hours > 24)
+                {
+                    var hourly = await systemMetricRepo.GetHourlyRatesAsync(systemId, since);
+                    if (hourly.Count > 0)
+                    {
+                        ringBuffer.TryGetLatest(systemId, out var latest);
+                        return Results.Ok(hourly.Select(h => new SystemMetric
+                        {
+                            RecordedAt = h.RecordedAt, CpuPercent = h.CpuAvg,
+                            RamUsedMb = h.RamUsedAvg / (1024 * 1024),
+                            RamTotalMb = latest.RamTotalBytes / (1024 * 1024),
+                            DiskUsedGb = h.DiskUsedAvg / (1024 * 1024 * 1024),
+                            DiskTotalGb = latest.DiskTotalBytes / (1024 * 1024 * 1024),
+                            NetworkRxBytes = h.NetworkRxTotal, NetworkTxBytes = h.NetworkTxTotal
+                        }).ToList());
+                    }
+                }
                 var history1m = await systemMetricRepo.Get1mHistoryAsync(systemId, since, limit: 1440);
                 var list = new List<SystemMetric>(history1m.Count);
                 foreach (var h in history1m)

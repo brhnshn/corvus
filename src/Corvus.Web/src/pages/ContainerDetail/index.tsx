@@ -1,5 +1,9 @@
+import { useAccess } from '../../hooks/useCapabilities';
+import { RemoteResourceLimits } from './RemoteResourceLimits';
 import React, { useState } from 'react';
 import { RefreshCw, AlertCircle } from 'lucide-react';
+import { DEFAULT_SYSTEM_ID } from '../../hooks/activeSystemStore';
+import { useActiveSystem } from '../../hooks/useActiveSystem';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../components/ui/ToastContext';
 import { ContainerDetailHeader } from './ContainerDetailHeader';
@@ -22,16 +26,27 @@ import { LogsTab } from './tabs/LogsTab';
 import { TerminalTab } from './tabs/TerminalTab';
 import { ImageUpdateModal } from '../Containers/ImageUpdateModal';
 
-export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
+export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = props =>
+  <ContainerDetail key={props.containerId} {...props} />;
+
+const ContainerDetail: React.FC<ContainerDetailPageProps> = ({
   containerId,
   onBack,
   isAdmin = true
 }) => {
   const { t } = useI18n();
   const toast = useToast();
+  const { systemId } = useActiveSystem();
+  const local = systemId === DEFAULT_SYSTEM_ID;
+  const { allows } = useAccess();
+  const canManage = isAdmin && (local || /^[a-f0-9]{64}$/.test(containerId));
+  const canUseTerminal = canManage && allows('docker.terminal');
+  const canEditLimits = canManage && allows('docker.resources');
 
   const [activeTab, setActiveTab] = useState<ContainerDetailTab>(() => {
     const queryTab = new URLSearchParams(window.location.search).get('tab');
+    if (!local) return 'logs';
+    if (!canUseTerminal && queryTab === 'terminal') return 'overview';
     const validTabs: ContainerDetailTab[] = ['overview', 'resources', 'env', 'networking', 'storage', 'logs', 'terminal'];
     return (validTabs.includes(queryTab as ContainerDetailTab) ? queryTab : 'overview') as ContainerDetailTab;
   });
@@ -60,10 +75,15 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
 
   const isRunning = container?.State?.toLowerCase() === 'running';
 
+  // A restored permission must never resume a previous interactive session.
+  if (activeTab === 'terminal' && (!canUseTerminal || (!loading && !isRunning)))
+    setActiveTab(local ? 'overview' : 'logs');
+  if (showResourceLimitsModal && !canEditLimits) setShowResourceLimitsModal(false);
+
   if (loading && !inspect) {
     return (
-      <div className="flex flex-col items-center justify-center py-28 text-[#9ba0b5] gap-3">
-        <RefreshCw className="w-7 h-7 animate-spin text-indigo-400" />
+      <div className="flex flex-col items-center justify-center py-28 text-text-secondary gap-3">
+        <RefreshCw className="w-7 h-7 animate-spin text-cloud-200" />
         <span className="text-xs font-mono tracking-wider">{t('containers.fetchingDetails')}</span>
       </div>
     );
@@ -80,7 +100,7 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="px-4 py-2 bg-white text-black hover:bg-white/90 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-md"
+          className="btn btn-cloud"
         >
           {t('containers.backToList')}
         </button>
@@ -103,8 +123,8 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         isAdmin={isAdmin}
-        onOpenUpdateModal={() => setShowUpdateModal(true)}
-        onOpenResourceLimitsModal={() => setShowResourceLimitsModal(true)}
+        onOpenUpdateModal={local && isAdmin ? () => setShowUpdateModal(true) : undefined}
+        onOpenResourceLimitsModal={canEditLimits ? () => setShowResourceLimitsModal(true) : undefined}
       />
 
       {/* 2. Canlı Telemetri Hero Alanı (CPU / RAM / Ağ) */}
@@ -118,7 +138,13 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
       />
 
       {/* 3. Çok Sekmeli Gezinme Çubuğu */}
-      <ContainerDetailTabsNav activeTab={activeTab} onSelectTab={setActiveTab} isAdmin={isAdmin} />
+      {!local && <p className="text-xs text-[var(--text-secondary)]">{t('containers.remoteDetails', { target: systemId })}</p>}
+      <ContainerDetailTabsNav
+        remote={!local}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        isAdmin={canUseTerminal && isRunning}
+      />
 
       {/* 4. Aktif Sekme İçeriği */}
       <div className="animate-in fade-in-0 duration-200">
@@ -136,7 +162,7 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
             onUnpause={() => handleAction('unpause')}
             onOpenTerminal={() => setActiveTab('terminal')}
             onOpenLogs={() => setActiveTab('logs')}
-            onOpenResourceLimitsModal={() => setShowResourceLimitsModal(true)}
+            onOpenResourceLimitsModal={canEditLimits ? () => setShowResourceLimitsModal(true) : undefined}
           />
         )}
 
@@ -146,7 +172,7 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
             initialStats={stats || undefined}
             isAdmin={isAdmin}
             onUpdated={loadContainerData}
-            onOpenResourceLimitsModal={() => setShowResourceLimitsModal(true)}
+            onOpenResourceLimitsModal={canEditLimits ? () => setShowResourceLimitsModal(true) : undefined}
           />
         )}
 
@@ -166,7 +192,7 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
           <LogsTab containerId={containerId} containerName={containerName} />
         )}
 
-        {activeTab === 'terminal' && (
+        {canUseTerminal && isRunning && activeTab === 'terminal' && (
           <TerminalTab containerId={containerId} containerName={containerName} />
         )}
       </div>
@@ -185,7 +211,18 @@ export const ContainerDetailPage: React.FC<ContainerDetailPageProps> = ({
         />
       )}
 
-      {showResourceLimitsModal && (
+      {!local && canEditLimits && showResourceLimitsModal && (
+        <RemoteResourceLimits
+          key={systemId + '/' + containerId}
+          systemId={systemId}
+          containerId={containerId}
+          containerName={containerName}
+          onClose={() => setShowResourceLimitsModal(false)}
+          onSuccess={loadContainerData}
+        />
+      )}
+
+      {local && canEditLimits && showResourceLimitsModal && (
         <ContainerResourceLimitsModal
           isOpen={showResourceLimitsModal}
           containerId={containerId}

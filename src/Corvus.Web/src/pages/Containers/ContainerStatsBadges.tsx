@@ -14,7 +14,7 @@ export const ContainerStatsBadges: React.FC<ContainerStatsBadgesProps> = ({ stat
   if (!stats) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono mt-1 opacity-50 animate-pulse">
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-500/5 border border-indigo-500/20 text-indigo-400/60">
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cloud-200/5 border border-cloud-200/20 text-cloud-200/60">
           <Cpu className="w-3 h-3" />
           %--
         </span>
@@ -32,7 +32,7 @@ export const ContainerStatsBadges: React.FC<ContainerStatsBadgesProps> = ({ stat
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono mt-1 transition-opacity duration-300">
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/30 text-indigo-400">
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cloud-200/10 border border-cloud-200/30 text-cloud-200">
         <Cpu className="w-3 h-3" />
         %{stats.cpuPercent.toFixed(1)}
       </span>

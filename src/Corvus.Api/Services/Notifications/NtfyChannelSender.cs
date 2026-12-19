@@ -27,7 +27,7 @@ public class NtfyChannelSender : INtfyChannelSender
         if (!NotificationSecurity.ValidateWebhookUrl(ntfyUrl, isTr: false, out var err))
         {
             _logger.LogWarning("Ntfy bildirim gönderimi engellendi: {Error}", err);
-            return;
+            throw new InvalidOperationException("Invalid notification endpoint.");
         }
 
         try
@@ -41,15 +41,13 @@ public class NtfyChannelSender : INtfyChannelSender
             req.Headers.Add("Tags", tags);
             req.Content = new StringContent(message, Encoding.UTF8, "text/plain");
 
-            var res = await client.SendAsync(req, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Ntfy bildirim isteği hata döndü: {StatusCode}", res.StatusCode);
-            }
+            using var res = await client.SendAsync(req, ct);
+            res.EnsureSuccessStatusCode();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ntfy bildirimi gönderilemedi.");
+            _logger.LogWarning("Notification delivery failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 }

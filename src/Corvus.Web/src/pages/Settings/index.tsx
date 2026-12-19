@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { useI18n } from '../../i18n';
+import { RevisitSetup } from '../../hooks/useSetupGate';
+import { Button } from '../../components/ui/Button';
+import { McpTab } from './mcp/McpTab';
 import { GeneralSettingsTab } from './GeneralSettingsTab';
 import { UsersTab } from './UsersTab';
 import { NotificationSettingsTab } from './NotificationSettingsTab';
@@ -22,6 +26,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   username,
   role = 'admin'
 }) => {
+  const revisit = React.useContext(RevisitSetup);
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const isViewer = role === 'viewer' || !isAdmin;
 
@@ -69,11 +75,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Sekme Navigasyonu */}
       <MotionItem staggerIndex={1}>
-        <SettingsTabNav activeTab={activeTab} onTabChange={setActiveTab} />
+        <SettingsTabNav showMcp={!isViewer} activeTab={activeTab} onTabChange={setActiveTab} />
       </MotionItem>
+
+      {revisit && !isViewer && activeTab === 'general' &&
+        <Button type="button" onClick={revisit}>{t('setup.title')}</Button>}
 
       {/* Aktif Sekme İçeriği */}
       <MotionItem staggerIndex={2}>
+        {activeTab === 'mcp' ? (!isViewer && <McpTab />) : (
         <form onSubmit={handleSave} className="space-y-4">
           {activeTab === 'general' && (
             <GeneralSettingsTab
@@ -127,6 +137,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
           )}
         </form>
+        )}
       </MotionItem>
     </PageStage>
   );

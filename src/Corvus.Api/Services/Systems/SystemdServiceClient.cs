@@ -29,6 +29,37 @@ public class SystemdServiceClient : ISystemdServiceClient
         return UnitNameRegex.IsMatch(unitName.Trim());
     }
 
+    public static List<SystemdUnitDto> ParseUnits(string jsonOutput)
+    {
+        var results = new List<SystemdUnitDto>();
+        using var doc = JsonDocument.Parse(jsonOutput);
+
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("Invalid systemd list.");
+        {
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                string unit = el.TryGetProperty("unit", out var u) ? (u.GetString() ?? "") : "";
+                string desc = el.TryGetProperty("description", out var d) ? (d.GetString() ?? "") : "";
+                string load = el.TryGetProperty("load", out var l) ? (l.GetString() ?? "") : "";
+                string active = el.TryGetProperty("active", out var a) ? (a.GetString() ?? "") : "";
+                string sub = el.TryGetProperty("sub", out var s) ? (s.GetString() ?? "") : "";
+
+                if (string.IsNullOrWhiteSpace(unit)) throw new JsonException("Missing systemd unit.");
+
+                results.Add(new SystemdUnitDto
+                {
+                    Name = unit,
+                    Description = desc,
+                    LoadState = load,
+                    ActiveState = active,
+                    SubState = sub
+                });
+            }
+        }
+
+        return results;
+    }
+
     public async Task<List<SystemdUnitDto>> ListUnitsAsync(CancellationToken ct = default)
     {
         if (!OperatingSystem.IsLinux())
@@ -54,46 +85,16 @@ public class SystemdServiceClient : ISystemdServiceClient
             using var proc = Process.Start(psi);
             if (proc == null) return [];
 
-            string jsonOutput = await proc.StandardOutput.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
+            var output = await Utils.ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(9), ct);
+            if (output.TimedOut || proc.ExitCode != 0) throw new IOException("systemctl list-units başarısız.");
+            string jsonOutput = output.StdOut;
 
-            if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(jsonOutput))
-            {
-                return [];
-            }
-
-            var results = new List<SystemdUnitDto>();
-            using var doc = JsonDocument.Parse(jsonOutput);
-
-            if (doc.RootElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var el in doc.RootElement.EnumerateArray())
-                {
-                    string unit = el.TryGetProperty("unit", out var u) ? (u.GetString() ?? "") : "";
-                    string desc = el.TryGetProperty("description", out var d) ? (d.GetString() ?? "") : "";
-                    string load = el.TryGetProperty("load", out var l) ? (l.GetString() ?? "") : "";
-                    string active = el.TryGetProperty("active", out var a) ? (a.GetString() ?? "") : "";
-                    string sub = el.TryGetProperty("sub", out var s) ? (s.GetString() ?? "") : "";
-
-                    if (string.IsNullOrWhiteSpace(unit)) continue;
-
-                    results.Add(new SystemdUnitDto
-                    {
-                        Name = unit,
-                        Description = desc,
-                        LoadState = load,
-                        ActiveState = active,
-                        SubState = sub
-                    });
-                }
-            }
-
-            return results;
+            return ParseUnits(jsonOutput);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "systemctl list-units komutu çalıştırılamadı.");
-            return [];
+            throw;
         }
     }
 
@@ -108,9 +109,9 @@ public class SystemdServiceClient : ISystemdServiceClient
         }
 
         string normAction = (action ?? "").Trim().ToLowerInvariant();
-        if (normAction is not ("start" or "stop" or "restart"))
+        if (normAction is not ("start" or "stop" or "restart" or "enable" or "disable"))
         {
-            return new GenericApiResponse(false, $"Geçersiz eylem: {action}. İzin verilen eylemler: start, stop, restart.");
+            return new GenericApiResponse(false, $"Geçersiz eylem: {action}. İzin verilen eylemler: start, stop, restart, enable, disable.");
         }
 
         if (!OperatingSystem.IsLinux())
@@ -129,6 +130,7 @@ public class SystemdServiceClient : ISystemdServiceClient
                 CreateNoWindow = true
             };
             psi.ArgumentList.Add(normAction);
+            psi.ArgumentList.Add("--");
             psi.ArgumentList.Add(trimmedName);
 
             using var proc = Process.Start(psi);
@@ -137,8 +139,9 @@ public class SystemdServiceClient : ISystemdServiceClient
                 return new GenericApiResponse(false, "systemctl işlemi başlatılamadı.");
             }
 
-            string errOut = await proc.StandardError.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
+            var output = await Utils.ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(14), ct);
+            if (output.TimedOut) return new GenericApiResponse(false, "İşlem zaman aşımına uğradı. Sonuç belirsiz.");
+            string errOut = output.StdErr;
 
             if (proc.ExitCode == 0)
             {
@@ -203,8 +206,9 @@ public class SystemdServiceClient : ISystemdServiceClient
                 return new SystemdLogsDto { Unit = trimmedName, Logs = ["journalctl başlatılamadı."] };
             }
 
-            string stdOut = await proc.StandardOutput.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
+            var output = await Utils.ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(9), ct);
+            if (output.TimedOut || proc.ExitCode != 0) throw new IOException("journalctl başarısız.");
+            string stdOut = output.StdOut;
 
             var logLines = stdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.TrimEnd())

@@ -102,11 +102,11 @@ public class IncidentRepository : IIncidentRepository
             Id = Guid.NewGuid().ToString(),
             Title = request.Title.Trim(),
             Message = request.Message.Trim(),
-            Severity = string.IsNullOrWhiteSpace(request.Severity) ? "info" : request.Severity.Trim(),
+            Severity = IncidentFields.Severity(request.Severity),
             IsPinned = request.IsPinned ?? true,
-            Status = string.IsNullOrWhiteSpace(request.Status) ? "investigating" : request.Status.Trim(),
+            Status = IncidentFields.Status(request.Status),
             CreatedAt = now,
-            ResolvedAt = (request.Status == "resolved") ? now : null
+            ResolvedAt = (IncidentFields.Status(request.Status) == "resolved") ? now : null
         };
 
         var sql = @"
@@ -134,7 +134,7 @@ public class IncidentRepository : IIncidentRepository
         if (existing == null) return null;
 
         using var conn = _db.CreateConnection();
-        string? resolvedAt = request.Status == "resolved"
+        string? resolvedAt = IncidentFields.Status(request.Status) == "resolved"
             ? (existing.ResolvedAt ?? DateTime.UtcNow.ToString("o"))
             : null;
 
@@ -153,9 +153,9 @@ public class IncidentRepository : IIncidentRepository
             id,
             title = request.Title.Trim(),
             message = request.Message.Trim(),
-            severity = request.Severity.Trim(),
+            severity = IncidentFields.Severity(request.Severity),
             is_pinned = request.IsPinned ? 1 : 0,
-            status = request.Status.Trim(),
+            status = IncidentFields.Status(request.Status),
             resolved_at = resolvedAt
         });
 
@@ -166,9 +166,9 @@ public class IncidentRepository : IIncidentRepository
             Id = id,
             Title = request.Title.Trim(),
             Message = request.Message.Trim(),
-            Severity = request.Severity.Trim(),
+            Severity = IncidentFields.Severity(request.Severity),
             IsPinned = request.IsPinned,
-            Status = request.Status.Trim(),
+            Status = IncidentFields.Status(request.Status),
             CreatedAt = existing.CreatedAt,
             ResolvedAt = resolvedAt
         };
@@ -181,7 +181,7 @@ public class IncidentRepository : IIncidentRepository
         var sql = @"
             UPDATE service_incidents
             SET status = 'resolved',
-                resolved_at = @now,
+                resolved_at = COALESCE(resolved_at, @now),
                 is_pinned = 0
             WHERE id = @id";
 

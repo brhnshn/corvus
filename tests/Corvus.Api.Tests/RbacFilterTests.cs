@@ -86,7 +86,7 @@ public class RbacFilterTests
             CreatedAt = "2026-01-01"
         });
 
-        string token = auth.GenerateSessionToken("viewer_user");
+        string token = await auth.GenerateSessionTokenAsync("viewer_user");
 
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Method = "POST";
@@ -122,7 +122,7 @@ public class RbacFilterTests
             CreatedAt = "2026-01-01"
         });
 
-        string token = auth.GenerateSessionToken("viewer_user");
+        string token = await auth.GenerateSessionTokenAsync("viewer_user");
 
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Method = "GET";
@@ -155,7 +155,7 @@ public class RbacFilterTests
             CreatedAt = "2026-01-01"
         });
 
-        string token = auth.GenerateSessionToken("admin_user");
+        string token = await auth.GenerateSessionTokenAsync("admin_user");
 
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Method = "POST";
@@ -188,7 +188,7 @@ public class RbacFilterTests
             CreatedAt = "2026-01-01"
         });
 
-        string token = auth.GenerateSessionToken("operator_user");
+        string token = await auth.GenerateSessionTokenAsync("operator_user");
 
         // 1. Konteyner yeniden başlatma (operator için serbest)
         var httpContext = new DefaultHttpContext();

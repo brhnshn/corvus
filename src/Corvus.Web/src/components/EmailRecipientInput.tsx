@@ -163,7 +163,7 @@ export const EmailRecipientInput: React.FC<EmailRecipientInputProps> = ({
             }
           }}
           placeholder={emails.length === 0 ? (placeholder || 'devops@company.com (Enter ile ekleyin)') : ''}
-          className="flex-1 min-w-[160px] bg-transparent text-xs text-[#e5e7eb] font-mono px-2 py-1 focus:outline-none placeholder:text-[#9ca3af]/50"
+          className="flex-1 min-w-[160px] bg-transparent text-xs text-text-primary font-mono px-2 py-1 focus:outline-none placeholder:text-text-secondary/50"
         />
       </div>
 
@@ -174,7 +174,7 @@ export const EmailRecipientInput: React.FC<EmailRecipientInputProps> = ({
         </div>
       )}
 
-      <p className="text-[10px] text-[#9ca3af]/70">
+      <p className="text-[10px] text-text-secondary/70">
         {t('settings.emailPillsHelp')}
       </p>
     </div>

@@ -1,3 +1,5 @@
+import { DEFAULT_SYSTEM_ID, getActiveSystemId } from '../../hooks/activeSystemStore';
+import { useAccess } from '../../hooks/useCapabilities';
 import React from 'react';
 import { FileText, Info, Activity, Terminal } from 'lucide-react';
 import type { DockerContainer } from '../../types';
@@ -15,6 +17,8 @@ export const ContainerQuickActions: React.FC<ContainerQuickActionsProps> = ({
   isAdmin = true
 }) => {
   const { t } = useI18n();
+  const { allows } = useAccess();
+  const terminal = allows('docker.terminal') && (getActiveSystemId() === DEFAULT_SYSTEM_ID || /^[a-f0-9]{64}$/.test(container.Id));
   const isRunning = container.State?.toLowerCase() === 'running';
 
   const handleClick = (e: React.MouseEvent, tab: string) => {
@@ -33,7 +37,7 @@ export const ContainerQuickActions: React.FC<ContainerQuickActionsProps> = ({
         onClick={(e) => handleClick(e, 'logs')}
         title={t('containers.tabLogs')}
         aria-label={t('containers.tabLogs')}
-        className="p-1.5 rounded-lg text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer"
+        className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer"
       >
         <FileText className="w-3.5 h-3.5" />
       </button>
@@ -44,7 +48,7 @@ export const ContainerQuickActions: React.FC<ContainerQuickActionsProps> = ({
         onClick={(e) => handleClick(e, 'overview')}
         title={t('containers.quickOverviewTitle')}
         aria-label={t('containers.tabOverview')}
-        className="p-1.5 rounded-lg text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer"
+        className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer"
       >
         <Info className="w-3.5 h-3.5" />
       </button>
@@ -55,19 +59,19 @@ export const ContainerQuickActions: React.FC<ContainerQuickActionsProps> = ({
         onClick={(e) => handleClick(e, 'resources')}
         title={t('containers.tabResources')}
         aria-label={t('containers.tabResources')}
-        className="p-1.5 rounded-lg text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer"
+        className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer"
       >
         <Activity className="w-3.5 h-3.5" />
       </button>
 
       {/* 4. Web Terminali (Yalnızca çalışan konteyner ve admin için) */}
-      {isAdmin && isRunning && (
+      {isAdmin && isRunning && terminal && (
         <button
           type="button"
           onClick={(e) => handleClick(e, 'terminal')}
           title={t('containers.quickTerminalTitle')}
           aria-label={t('containers.terminalTitle')}
-          className="p-1.5 rounded-lg text-[#9ba0b5] hover:text-emerald-400 hover:bg-white/[0.08] transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg text-text-secondary hover:text-emerald-400 hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           <Terminal className="w-3.5 h-3.5" />
         </button>

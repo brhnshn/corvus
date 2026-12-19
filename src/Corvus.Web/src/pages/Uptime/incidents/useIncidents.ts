@@ -26,7 +26,7 @@ export function useIncidents() {
     }
   }, [t]);
 
-  useLoadEffect(fetchIncidents);
+  useLoadEffect(fetchIncidents, true);
 
   const handleResolve = async (id: string) => {
     if (!window.confirm(t('incidents.confirmResolve'))) return;

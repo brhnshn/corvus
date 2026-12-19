@@ -38,7 +38,7 @@ public class ForwardedHeadersTrustTests
     public async Task Cleared_known_lists_accept_spoofed_header_from_any_peer()
     {
         var legacy = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
-        legacy.KnownNetworks.Clear();
+        legacy.KnownIPNetworks.Clear();
         legacy.KnownProxies.Clear();
 
         var context = await RunForwardedHeadersAsync(legacy, "203.0.113.9", "127.0.0.1");
@@ -91,7 +91,7 @@ public class ForwardedHeadersTrustTests
         var invalid = ForwardedHeadersTrust.Apply(options, "not-an-ip, 10.0.0.0/99, /8");
 
         Assert.Equal(["not-an-ip", "10.0.0.0/99", "/8"], invalid);
-        Assert.True(options.KnownNetworks.Count + options.KnownProxies.Count > 0);
+        Assert.True(options.KnownIPNetworks.Count + options.KnownProxies.Count > 0);
 
         var context = await RunForwardedHeadersAsync(options, "203.0.113.9", "127.0.0.1");
         Assert.Equal(IPAddress.Parse("203.0.113.9"), context.Connection.RemoteIpAddress);
@@ -104,7 +104,7 @@ public class ForwardedHeadersTrustTests
         var invalid = ForwardedHeadersTrust.Apply(options, "172.18.0.5/16");
 
         Assert.Empty(invalid);
-        Assert.Contains(options.KnownNetworks, n => n.Contains(IPAddress.Parse("172.18.200.1")));
+        Assert.Contains(options.KnownIPNetworks, n => n.Contains(IPAddress.Parse("172.18.200.1")));
     }
 
     // SSO başlık güveni X-Forwarded-For sonrası adrese değil gerçek TCP eşine bakmalı:

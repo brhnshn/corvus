@@ -89,7 +89,7 @@ public class MetricsRepository : IMetricsRepository
                 ORDER BY RecordedAt ASC";
 
             var rows = await conn.QueryAsync<SystemMetric>(sql, new { cutoff, stepHours });
-            return rows.AsList();
+            return rows.BufferedList();
         }
 
         int hours;
@@ -140,7 +140,7 @@ public class MetricsRepository : IMetricsRepository
             ORDER BY id ASC";
 
         var rawRows = await connRaw.QueryAsync<SystemMetric>(sqlRaw, new { cutoffRaw = cutoffRaw, step });
-        return rawRows.AsList();
+        return rawRows.BufferedList();
     }
 
     public async Task<SystemMetric?> GetLatestAsync()

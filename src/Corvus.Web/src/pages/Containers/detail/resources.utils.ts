@@ -23,6 +23,6 @@ export const MEMORY_PRESETS = [
 export const presetButtonClass = (active: boolean): string =>
   `px-2.5 py-1 text-[11px] font-mono rounded-lg border transition-colors cursor-pointer ${
     active
-      ? 'bg-white text-black font-bold border-white'
+      ? 'bg-cloud-200 text-[var(--on-action)] font-bold border-white'
       : 'bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:text-[var(--text-primary)] hover:bg-white/[0.08]'
   }`;

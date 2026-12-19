@@ -87,7 +87,7 @@ export const ContainerDetailTabNav: React.FC<ContainerDetailTabNavProps> = ({
         onClick={() => onChange('deployments')}
         className={`tab ${activeTab === 'deployments' ? 'active' : ''}`}
       >
-        <Rocket className="w-3.5 h-3.5 text-indigo-400" />
+        <Rocket className="w-3.5 h-3.5 text-cloud-200" />
         <span>{t('containers.deployHistoryTab')}</span>
       </button>
     </div>

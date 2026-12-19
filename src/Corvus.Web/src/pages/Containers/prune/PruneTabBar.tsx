@@ -32,14 +32,14 @@ export const PruneTabBar: React.FC<PruneTabBarProps> = ({
           onClick={() => onTabChange(id)}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
             activeTab === id
-              ? 'bg-white text-black shadow-sm font-bold'
-              : 'text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.04]'
+              ? 'bg-cloud-200 text-[var(--on-action)] shadow-sm font-bold'
+              : 'text-text-secondary hover:text-text-primary hover:bg-white/[0.04]'
           }`}
         >
           <Icon className="w-3.5 h-3.5" />
           <span>{label}</span>
           <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-            activeTab === id ? 'bg-black/10 text-black' : 'bg-white/[0.06] text-[#9ba0b5]'
+            activeTab === id ? 'bg-black/10 text-black' : 'bg-white/[0.06] text-text-secondary'
           }`}>
             {counts[id]}
           </span>

@@ -55,6 +55,9 @@ public partial class DeploymentEngine : IDeploymentEngine
         }
 
         string originalName = (inspect.Name ?? "").TrimStart('/');
+        if (string.IsNullOrWhiteSpace(inspect.Id) || string.IsNullOrWhiteSpace(originalName))
+            throw new InvalidOperationException("Konteyner kimliği doğrulanamadı.");
+        containerId = inspect.Id;
         string imageName = inspect.Config?.Image ?? inspect.Image ?? string.Empty;
         if (string.IsNullOrWhiteSpace(imageName))
         {
@@ -77,8 +80,7 @@ public partial class DeploymentEngine : IDeploymentEngine
         }
 
         string deploymentId = $"dep_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid().ToString("N")[..6]}";
-        var tcs = new TaskCompletionSource<DeploymentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _completionSources[deploymentId] = tcs;
+
 
         var record = new DeploymentRecord
         {
@@ -95,43 +97,64 @@ public partial class DeploymentEngine : IDeploymentEngine
             CreatedAt = DateTime.UtcNow.ToString("o")
         };
 
-        await _deploymentRepo.CreateAsync(record);
+        IDisposable? nameLock = null;
+        try
+        {
+            if (!_lockManager.TryAcquireLock($"name:{originalName}", out nameLock))
+                throw new InvalidOperationException("Bu ad için dağıtım zaten etkin.");
+            await QueueAsync(record, () => ExecutePipelineAsync(record, inspect, pullLatest), lockReleaser, nameLock);
+            return record;
+        }
+        catch
+        {
+            nameLock?.Dispose();
+            lockReleaser.Dispose();
+            throw;
+        }
+    }
 
-        // Global bildirim yayını (Webhook ve UI için)
-        var startedPayload = new DeploymentStartedGlobalPayload(
-            deploymentId,
-            containerId,
-            originalName,
-            triggerType,
-            triggeredBy,
-            imageName
-        );
-        DispatchGlobalEvent("deployment_started", JsonSerializer.Serialize(startedPayload, CorvusJsonSerializerContext.Default.DeploymentStartedGlobalPayload));
-
-        // Arka planda güvenli yürütme başlat
+    private async Task QueueAsync(DeploymentRecord record, Func<Task> execute, params IDisposable[] leases)
+    {
+        var started = new DeploymentStartedGlobalPayload(record.Id, record.TargetId, record.TargetName,
+            record.TriggerType, record.TriggeredBy, record.ImageName);
+        string payload = JsonSerializer.Serialize(started, CorvusJsonSerializerContext.Default.DeploymentStartedGlobalPayload);
+        var completion = new TaskCompletionSource<DeploymentRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _admission.WaitAsync();
+        try
+        {
+            if (_closing) throw new InvalidOperationException("Sunucu kapanıyor.");
+            await _deploymentRepo.CreateAsync(record);
+            _completionSources[record.Id] = completion;
+        }
+        finally { _admission.Release(); }
+        DispatchGlobalEvent("deployment_started", payload);
         _ = Task.Run(async () =>
         {
-            using (lockReleaser)
+            Exception? failure = null;
+            try
             {
-                await ExecutePipelineAsync(record, inspect, pullLatest);
+                await execute();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                _logger.LogError(ex, "Dağıtım kaydı tamamlanamadı: {DeploymentId}", record.Id);
+            }
+            finally
+            {
+                foreach (var lease in leases) lease.Dispose();
+                if (failure == null) completion.TrySetResult(record);
+                else completion.TrySetException(failure);
+                _completionSources.TryRemove(record.Id, out _);
             }
         });
-
-        return record;
     }
 
     public async Task WaitForCompletionAsync(string deploymentId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         if (_completionSources.TryGetValue(deploymentId, out var tcs))
         {
-            using var timeoutCts = new CancellationTokenSource(timeout);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, cancellationToken);
-            
-            var completedTask = await Task.WhenAny(tcs.Task, Task.Delay(Timeout.Infinite, linked.Token));
-            if (completedTask != tcs.Task)
-            {
-                throw new TimeoutException($"Dağıtım {timeout.TotalSeconds} saniye içinde tamamlanamadı.");
-            }
+            await tcs.Task.WaitAsync(timeout, cancellationToken);
         }
         else
         {

@@ -10,6 +10,7 @@ export interface ContainersHeaderProps {
   refreshing?: boolean;
   isAdmin?: boolean;
   systemName?: string;
+  canPrune: boolean;
 }
 
 export const ContainersHeader: React.FC<ContainersHeaderProps> = ({
@@ -18,6 +19,7 @@ export const ContainersHeader: React.FC<ContainersHeaderProps> = ({
   refreshing = false,
   isAdmin = true,
   systemName,
+  canPrune,
 }) => {
   const { t } = useI18n();
 
@@ -36,6 +38,8 @@ export const ContainersHeader: React.FC<ContainersHeaderProps> = ({
             <Button
               variant="danger"
               onClick={onPruneClick}
+              disabled={!canPrune}
+              title={canPrune ? undefined : t("containers.localDockerOnly")}
               icon={<Trash2 className="w-4 h-4" />}
             >
               <span className="hidden sm:inline">{t('containers.systemPrune')}</span>

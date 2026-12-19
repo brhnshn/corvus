@@ -4,6 +4,9 @@ namespace Corvus.Api.Services;
 
 public interface IDockerHttpClient
 {
+    Task<int> ChangeAssetAsync(Corvus.Shared.DockerAssetCommand command, CancellationToken ct) => Task.FromResult(501);
+    Task<Corvus.Shared.DockerAsset[]> ListAssetsAsync(string kind, CancellationToken ct) => throw new NotSupportedException();
+    Task<bool> CanListContainersAsync(CancellationToken ct) => Task.FromResult(false);
     Task<bool> PingAsync(CancellationToken cancellationToken = default);
     Task<DockerVersionInfo?> GetVersionAsync(CancellationToken cancellationToken = default);
     Task<List<DockerContainerInfo>> ListContainersAsync(bool all = true, CancellationToken cancellationToken = default);
@@ -13,8 +16,14 @@ public interface IDockerHttpClient
     Task<DockerActionResult> PauseContainerAsync(string containerId, CancellationToken cancellationToken = default);
     Task<DockerActionResult> UnpauseContainerAsync(string containerId, CancellationToken cancellationToken = default);
     Task<ContainerStatsDto?> GetContainerStatsAsync(string containerId, CancellationToken cancellationToken = default);
+    Task FollowLogsAsync(string id, int tail, Func<Task> ready, Func<string, Task> emit, CancellationToken ct) =>
+        throw new NotSupportedException("Docker log follow unavailable.");
     Task<List<string>> GetContainerLogsAsync(string containerId, int tail = 100, CancellationToken cancellationToken = default);
     Task<DockerContainerInspectInfo?> InspectContainerAsync(string containerId, CancellationToken cancellationToken = default);
+    // Only an explicit Docker 404 proves absence. Legacy clients cannot distinguish
+    // a missing container from a broken connection and must fail closed on null.
+    async Task<DockerContainerInspectInfo?> InspectForRecoveryAsync(string id, CancellationToken ct) =>
+        await InspectContainerAsync(id, ct) ?? throw new HttpRequestException("Docker inspect sonucu belirsiz.");
     Task<string?> CreateExecInstanceAsync(string containerId, string shell = "/bin/sh", CancellationToken cancellationToken = default);
     Task<Stream> StartExecStreamAsync(string execId, CancellationToken cancellationToken = default);
     Task<bool> ResizeExecAsync(string execId, int width, int height, CancellationToken cancellationToken = default);

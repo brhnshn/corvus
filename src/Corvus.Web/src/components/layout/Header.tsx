@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { RefreshCw, Moon, Sun, User as UserIcon } from 'lucide-react';
+import React from 'react';
+import { LogOut, PanelsTopLeft, RefreshCw, User as UserIcon } from 'lucide-react';
 import { StatusDot } from '../ui/StatusDot';
 import { LanguageSwitch } from '../LanguageSwitch';
 import { useI18n } from '../../i18n';
-import { getThemeMode, toggleThemeMode } from '../../lib/motion';
 import { getPageTitle } from '../../utils/pageTitle';
 import type { PageId } from '../Sidebar';
 import type { SystemStatus } from '../../types/systems';
@@ -11,6 +10,8 @@ import { systemStatusToDot } from '../../hooks/useActiveSystemStatus';
 
 export interface HeaderProps {
   currentPage: PageId;
+  panel?: boolean;
+  switchLayout?: () => void;
   onSelectPage: (page: PageId) => void;
   activeSystemName?: string | null;
   activeSystemIp?: string | null;
@@ -23,7 +24,7 @@ export interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  currentPage,
+  currentPage, panel, switchLayout,
   onSelectPage,
   activeSystemName,
   activeSystemIp,
@@ -31,29 +32,9 @@ export const Header: React.FC<HeaderProps> = ({
   onRefresh,
   isRefreshing = false,
   username,
-  onLogout: _onLogout,
+  onLogout,
 }) => {
   const { t } = useI18n();
-  const [themeMode, setThemeState] = useState<'dark' | 'light'>(() => getThemeMode());
-
-  useEffect(() => {
-    const handleThemeChanged = (e: Event) => {
-      const custom = e as CustomEvent<'dark' | 'light'>;
-      setThemeState(custom.detail);
-    };
-
-    window.addEventListener('corvus_theme_changed', handleThemeChanged);
-
-    return () => {
-      window.removeEventListener('corvus_theme_changed', handleThemeChanged);
-    };
-  }, []);
-
-  const handleToggleTheme = () => {
-    const next = toggleThemeMode();
-    setThemeState(next);
-  };
-
   const currentTitle = getPageTitle(currentPage, t) || 'Corvus';
   const displayHost = activeSystemName || 'Host';
   const displayContext = activeSystemIp ? `${displayHost} (${activeSystemIp})` : displayHost;
@@ -74,8 +55,13 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Right: Refresh, Theme, Language, Profile */}
+      {/* Right: Refresh, Language, Profile */}
       <div className="header-actions">
+        {switchLayout && (
+          <button type="button" className="btn btn-sm" onClick={switchLayout}>
+            <PanelsTopLeft size={15}/>{panel ? t('panel.classic') : t('panel.preview')}
+          </button>
+        )}
         {/* Refresh button */}
         {onRefresh && (
           <button
@@ -83,27 +69,12 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onRefresh}
             disabled={isRefreshing}
             className="btn btn-sm"
-            title={t('common.refresh')}
+            aria-label={t('common.refresh')} title={t('common.refresh')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">{t('common.refresh')}</span>
+            <span className="hidden xl:inline">{t('common.refresh')}</span>
           </button>
         )}
-
-        {/* Theme toggle */}
-        <button
-          type="button"
-          onClick={handleToggleTheme}
-          className="btn btn-sm"
-          title={t('common.themeToggle')}
-        >
-          {themeMode === 'dark' ? (
-            <Sun className="w-3.5 h-3.5" />
-          ) : (
-            <Moon className="w-3.5 h-3.5" />
-          )}
-          <span className="hidden md:inline">{themeMode === 'dark' ? t('common.themeLight') : t('common.themeDark')}</span>
-        </button>
 
         {/* Language switch */}
         <div className="hidden sm:block">
@@ -115,11 +86,17 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={() => onSelectPage('profile')}
           className={`btn btn-sm ${currentPage === 'profile' ? 'btn-cloud' : ''}`}
-          title={t('nav.userProfile')}
+          aria-label={t('nav.userProfile')} title={t('nav.userProfile')}
         >
           <UserIcon className="w-3.5 h-3.5" />
-          <span className="hidden md:inline font-mono">{username || t('common.user')}</span>
+          <span className="hidden xl:inline-block max-w-28 truncate font-mono">{username || t('common.user')}</span>
         </button>
+        {onLogout && (
+          <button type="button" className="btn btn-sm" onClick={onLogout}
+            aria-label={t('nav.logout')} title={t('nav.logout')}>
+            <LogOut size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </header>
   );

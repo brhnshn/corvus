@@ -53,6 +53,8 @@ interface CacheEntry<T> {
 
 const apiCache = new Map<string, CacheEntry<unknown>>();
 
+const pending = new Map<string, Promise<unknown>>();
+
 function getCacheKey(url: string): string {
   const activeSystemId = getActiveSystemId() || 'default';
   return `${activeSystemId}:${url}`;
@@ -61,11 +63,13 @@ function getCacheKey(url: string): string {
 export function invalidateCache(urlPattern?: string): void {
   if (!urlPattern) {
     apiCache.clear();
+    pending.clear();
     return;
   }
-  for (const key of apiCache.keys()) {
+  for (const key of [...apiCache.keys(), ...pending.keys()]) {
     if (key.includes(urlPattern)) {
       apiCache.delete(key);
+      pending.delete(key);
     }
   }
 }
@@ -84,21 +88,19 @@ export async function fetchCachedJson<T>(url: string, options?: RequestInit, ttl
     return cached.data;
   }
 
-  // Stale veri varsa: hemen eski veriyi döndür, arka planda yenile
-  if (cached) {
-    fetchJson<T>(url, options)
-      .then(freshData => {
-        apiCache.set(cacheKey, { data: freshData, timestamp: Date.now(), ttl: ttlMs });
-      })
-      .catch(() => {
-        // Arka plan fetch başarısız olursa mevcut cache'i koru (TTL uzat)
-        apiCache.set(cacheKey, { data: cached.data, timestamp: Date.now(), ttl: ttlMs });
-      });
-    return cached.data;
+  // Expired measurements never get a new timestamp on error. An invalidated
+  // request may finish but no longer owns the cache entry.
+  const existing = pending.get(cacheKey);
+  if (existing) return existing as Promise<T>;
+  const request = fetchJson<T>(url, options);
+  pending.set(cacheKey, request);
+  try {
+    const data = await request;
+    if (pending.get(cacheKey) === request) {
+      apiCache.set(cacheKey, { data, timestamp: Date.now(), ttl: ttlMs });
+    }
+    return data;
+  } finally {
+    if (pending.get(cacheKey) === request) pending.delete(cacheKey);
   }
-
-  // İlk kez yükleme: gerçekten bekle
-  const data = await fetchJson<T>(url, options);
-  apiCache.set(cacheKey, { data, timestamp: now, ttl: ttlMs });
-  return data;
 }

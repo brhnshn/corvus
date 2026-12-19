@@ -19,7 +19,7 @@ export const ContainerTableSkeleton: React.FC = () => {
       <div className="h-10 bg-white/[0.04] rounded-xl animate-pulse" />
       
       {/* Satır İskeletleri */}
-      <div className="border border-white/10 rounded-2xl overflow-hidden divide-y divide-white/5 bg-[#1b1d2a]/50">
+      <div className="border border-white/10 rounded-2xl overflow-hidden divide-y divide-white/5 bg-bg-active/50">
         {[1, 2, 3, 4, 5].map((idx) => (
           <div key={idx} className="p-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">

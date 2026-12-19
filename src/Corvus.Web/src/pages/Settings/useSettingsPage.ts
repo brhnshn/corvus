@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { api, type VersionInfo } from '../../api/client';
 import { useI18n } from '../../i18n';
@@ -7,6 +7,7 @@ import type { AlertRule } from '../../types';
 
 export function useSettingsPage() {
   const { t } = useI18n();
+  const baseline = useRef<Record<string, string>>({});
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [saved, setSaved] = useState(false);
@@ -21,7 +22,7 @@ export function useSettingsPage() {
   const [isCustomDays, setIsCustomDays] = useState(false);
   const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
 
-  const isRegistrationOpen = settings['registration_enabled'] !== 'false';
+  const isRegistrationOpen = settings['registration_enabled'] === 'true';
 
   const fetchAlertRules = () => {
     api.getAlertRules()
@@ -40,7 +41,8 @@ export function useSettingsPage() {
       .then((data) => {
         // Ayar hiç kaydedilmemişse backend varsayılanı (30 gün) seçili görünsün
         const days = data['retention_days'] || '30';
-        setSettings({ ...data, retention_days: days });
+        baseline.current = { ...data, retention_days: days };
+        setSettings(baseline.current);
         const known = ['7', '15', '30', '60', '90', '180', '365', '0'];
         if (!known.includes(days) && days !== '') {
           setIsCustomDays(true);
@@ -107,7 +109,13 @@ export function useSettingsPage() {
     if (e) e.preventDefault();
     setSaving(true);
     try {
-      await api.updateSettings(settings);
+      const changes = Object.fromEntries(Object.entries(settings).filter(
+        ([key, value]) => key !== 'registration_enabled' && baseline.current[key] !== value
+      ));
+      if (Object.keys(changes).length) {
+        await api.updateSettings(changes);
+        baseline.current = { ...baseline.current, ...changes };
+      }
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {

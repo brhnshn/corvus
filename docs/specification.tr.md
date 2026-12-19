@@ -34,7 +34,7 @@ Corvus, self-hosted sunucular için açık kaynak, düşük kaynak tüketimli, t
 - Mimari: **Yalnızca Dışa Doğru (Outbound) TLS WebSocket Tüneli** (`/agent/connect`), izlenen uç sunucularda sıfır açık port veya güvenlik duvarı kuralı gereksinimi
 - Telemetri Toplama: Linux `/proc` ve `/sys` dosya sisteminden doğrudan yüksek performanslı veri okuma (`ProcFsCollector`, sıfır alt-kabuk ek yükü) ile CPU, RAM, Disk bölüntüleri ve Ağ arayüzü bant genişliği
 - Docker Entegrasyonu: Unix domain soket RPC (`/var/run/docker.sock`) ile uzak konteyner durumlarını canlı akıtma ve yönetim komutları (`start`, `stop`, `restart`, `logs`)
-- Linux Systemd Entegrasyonu: Regex korumalı beyaz liste birim yöneticisi (`SystemdServiceClient`, canlı `journalctl` log akıtıcı)
+- Linux systemd servis yönetimi ve imleçle günlük takibi
 
 ### Corvus Merkezi Kontrol Paneli (Backend)
 - Dil & Çalışma Zamanı: **C# / .NET 9 Native AOT** (Ahead-Of-Time derlenmiş ELF/PE ikili dosya)
@@ -369,8 +369,9 @@ Konteyner dağıtım ve güncelleme işlemlerinin kalıcı denetim günlüğü (
 | `GET /api/deployments/{id}` | Auth | **Dağıtım Kaydı Detayı:** Yürütme durumu, adım süreleri, imaj digest farkları ve birikmiş logları getirir |
 | `POST /api/deployments/{id}/cancel` | Admin | **Dağıtımı İptal Et:** Devam eden dağıtım görevini güvenle iptal eder |
 | `GET /api/deployments/{id}/stream` | Auth | **Dağıtım SSE Canlı Akışı:** İlerleme adımları ve ANSI log parçaları için gerçek zamanlı Server-Sent Events akışı |
-| `GET /api/compose/{projectName}/file` | Admin | **Compose YAML İnceleyici:** Dizin aşımı korumalı `compose.yaml` dosya içeriğini okur |
-| `PUT /api/compose/{projectName}/file` | Admin | **Güvenli Compose Düzenleyici:** Compose dosyasını günceller, otomatik `.bak` yedeği alır ve isteğe bağlı stack'i yeniden başlatır |
+| `GET /api/compose/{projectName}/file` | Admin | YAML, varsa `.env` ve `revision` değerini getirir |
+| `PUT /api/compose/{projectName}/file` | Admin | `expectedRevision` ile kaydeder ve yeni sürümü döndürür |
+| `POST /api/compose/{projectName}/deploy` | Admin | `If-Match` ile belirtilen kayıtlı sürümü uygular |
 | `POST /api/hooks/deploy/{token}` | Sabit Zamanlı Token | **CI/CD Dağıtım Webhook'u:** Sabit zamanlı kriptografik token doğrulamalı ve senkron `&wait=true` boru hattı kapılı gelen dağıtım tetikleyicisi |
 | `GET /api/containers/tags` | Auth | Konteynerlere atanmış tüm tekil etiketleri listeler |
 | `PUT /api/containers/{id}/tags` | Admin | Konteyner ortam etiketlerini günceller (SQLite `service_overrides` ile kalıcı saklanır) |
@@ -414,19 +415,36 @@ Konteyner dağıtım ve güncelleme işlemlerinin kalıcı denetim günlüğü (
 | `GET /api/systems/{id}/stream` | Auth | **SSE:** RAM halka tamponundan 100ms uyarlanabilir yüksek frekanslı canlı telemetri akışı |
 | `GET /agent/connect` | Token Auth | **WSS Tüneli:** Corvus Edge Agent için çift yönlü güvenli WebSocket tüneli |
 | `GET /agent/scripts/install.sh` | Herkese Açık | Linux sunucular için tek satırlık dinamik bash kurulum betiği |
-| `GET /api/systemd/services` | Admin | Beyaz liste onaylı Linux systemd servislerini aktif durumlarıyla listeler |
-| `POST /api/systemd/services/{name}/start` | Admin | Belirtilen systemd servisini başlatır |
-| `POST /api/systemd/services/{name}/stop` | Admin | Belirtilen systemd servisini durdurur |
-| `POST /api/systemd/services/{name}/restart` | Admin | Belirtilen systemd servisini yeniden başlatır |
-| `POST /api/systemd/services/{name}/enable` | Admin | Servisi sistem açılışına (boot) ekler |
-| `POST /api/systemd/services/{name}/disable` | Admin | Servisi sistem açılışından kaldırır |
-| `GET /api/systemd/services/{name}/logs` | Admin | Canlı `journalctl -u {name} -n 100` loglarını akıtır |
+| `GET /api/v1/systems/{id}/systemd` | Auth | Servisleri ve güncel durumlarını listeler |
+| `POST /api/v1/systems/{id}/systemd/{unitName}/action` | Admin | Servisi `{"action":"restart"}` gibi bir JSON gövdesiyle yönetir |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs` | Admin | Son `lines` kaydı getirir (varsayılan 100) |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs/live` | Admin | Günlük kayıtlarını ve devam imlecini getirir |
 | `GET /api/alerts/rules` | Auth | Yapılandırılmış eşik kurallarını ve anlık alarm durumlarını listeler |
 | `POST /api/alerts/rules` | Admin | Yeni metrik eşik alarm kuralı (CPU, RAM, Disk) tanımlar |
 | `PUT /api/alerts/rules/{id}` | Admin | Eşik değeri, süre, bekleme veya aktiflik durumunu günceller |
 | `DELETE /api/alerts/rules/{id}` | Admin | Tanımlı bir eşik kuralını siler |
 | `GET /api/activity` | Auth | Sayfalanmış denetim izi olaylarını döner (`?page=1&limit=50&category=...`) |
 | `GET /api/activity/stats` | Auth | Kategoriye göre gruplanmış denetim izi istatistiklerini döner |
+
+### systemd ve günlük erişimi
+
+Hub için `local`, uzak sistem için kayıtlı ajan kimliğini kullanın. Birim adını `nginx.service` gibi tam yazın. Kimlik doğrulaması açıkken oturum açan kullanıcılar servisleri listeleyebilir. Günlükleri okuma, Compose projelerini düzenleme ve `start`, `stop`, `restart`, `enable`, `disable` işlemleri yönetici yetkisi gerektirir.
+
+İlk isteği imleç olmadan `/api/v1/systems/{id}/systemd/{unitName}/logs/live?lines=100` yoluna gönderin. Dönen `cursor` değerini URL için kodlayıp sonraki isteğe sorgu parametresi olarak ekleyin. **Canlı izle** her yanıttan sonra iki saniye bekler ve tekrarlanan kayıtları korur. HTTP 410 önceki kaydın eşleştirilemediğini bildirir. İzlemeyi imleç olmadan yeniden başlatın. Eski ajan 501 döndürürse `/logs` ile son kayıtları okuyup elle yenileyin.
+
+Yerel servis listesi, eylemler ve son günlükler için kısa `/api/v1/systems/systemd` öneki de kullanılabilir. Canlı sayfalar `unit`, `logs` ve varsa `cursor` içerir. Yeni kayıt yoksa son imleç korunur. Sayfa sınırı 500 kayıt ve 128 Ki karakterdir. Hub aynı anda sekiz günlük okumasına izin verir ve kapasite dolduğunda 429 döndürür. Pencereyi kapatmak yeni istekleri durdurur. Ajana iletilmiş okuma tamamlanabilir.
+
+### Uzak Compose
+
+Her istekte `X-System-Id` başlığına veya `systemId` sorgu parametresine ajan kimliğini ya da yerel hedef için `local-host` yazın. Boş veya çelişkili hedefler 400 döndürür. Eski istemciler için ikisi de yoksa yerel Hub seçilir. Başarısız uzak istek yerel Hub'a yönlendirilmez. Hem `/api/compose` hem `/api/v1/compose` kullanılabilir.
+
+Linux ajanı yalnızca kendi çalıştırılabilir dosyasının yanındaki mevcut `stacks/<project>/compose.yaml` projelerini ve varsa `.env` dosyalarını kabul eder. En az bir konteyner bulunmalıdır. Aynı proje adındaki tüm konteynerlerin Docker etiketleri bu dizini ve tek dosyayı göstermelidir. Dışarıdan yönetilen projeler, birden çok Compose dosyası ve yönetilen yollardaki sembolik bağlar reddedilir.
+
+`expectedRevision` için seçilen düğümden okunan sürümü, `If-Match` için kayıttan dönen yeni sürümü kullanın. 409, sürümün uyuşmadığını veya ajanın projeyi doğrulayamadığını bildirir. Hedefi, proje etiketlerini ve dosyaları kontrol edip yeniden yükleyin. 501, ajanın bu Compose işlemini desteklemediğini bildirir. Düzenlemeden önce ajanı güncelleyin. Çevrimdışı ajan 503 döndürür.
+
+Uzak kayıtta YAML ve ortam dosyasının UTF-8 toplamı en fazla 128 KiB olabilir. `content`, `expectedRevision` ve gerekiyorsa `envContent` gönderin. `envContent` eksik veya `null` ise mevcut dosya korunur. `restartStack` değerini false bırakın. Kayıtlı sürümü ayrıca `/deploy` ile uygulayın. Sonuç belirsizse (502) yeniden denemeden önce hedefi kontrol edin.
+
+**Çalışma ortamı.** Varsayılan imajlarda gerekli komut satırı araçları ve ana makineye erişim hazır olmayabilir. Seçilen sistemde servis yönetimi için `systemctl` ve sistem veri yoluna erişim, günlükler için `journalctl` ve günlük okuma izni gerekir. Compose uygulamak için Docker erişimi, Compose eklentili Docker CLI ve yazılabilir proje dosyaları gerekir.
 
 ---
 
@@ -497,8 +515,8 @@ Konteyner dağıtım ve güncelleme işlemlerinin kalıcı denetim günlüğü (
 - [x] İki Kademeli Kayan Telemetri Saklama ve Toplu Yazıcı (`MetricsBatchFlusherBackgroundService`, `MetricsRetentionWorker`)
 - [x] Sunucu Kalp Atışı Bekçisi (`SystemWatchdogService`) ile otomatik durum kademelendirme (online -> degraded -> offline)
 - [x] 3 Seviyeli Rol Tabanlı Yetkilendirme (`admin`, `operator`, `viewer`) ve `CorvusAuthFilter` uç nokta koruması
-- [x] Regex Korumalı Linux Systemd Servis Yöneticisi ve canlı `journalctl` log akıtıcı
-- [x] Görsel Compose YAML & `.env` Editörü (TAB tuşu girinti desteği, anlık akıtılan deploy, otomatik `.bak` yedeği)
+- [x] Yerel ve uzak systemd servis yönetimi ve imleçle günlük takibi
+- [x] Sürüm denetimi ve `.bak` yedekleriyle Compose YAML ve `.env` düzenleme
 - [x] Metrik Eşik Alarm Motoru (`014_alert_rules.sql`, `ThresholdEvaluatorService`) ve çok kanallı bildirim
 - [x] Yapılandırılmış Olay Denetim İzi (`015_activity_logs.sql`, `/activity`)
 - [x] Evrensel Komut Paleti (`Ctrl+K`) ve sıfır bağımlılıklı bulanık arama (`fuzzySearch.ts`)

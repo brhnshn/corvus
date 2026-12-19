@@ -18,7 +18,7 @@ export const ServicesEmptyState: React.FC<ServicesEmptyStateProps> = ({ onAddCli
       </p>
       <button
         onClick={onAddClick}
-        className="flex items-center gap-2 px-4 py-2 bg-white text-black text-xs font-semibold rounded-xl hover:bg-white/90 transition-all cursor-pointer shadow-sm"
+        className="btn btn-cloud"
       >
         <Plus className="w-3.5 h-3.5" />
         <span>{t('services.addService')}</span>

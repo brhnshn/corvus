@@ -23,7 +23,8 @@ describe('DeploymentStepper Component', () => {
     renderWithI18n(<DeploymentStepper currentStep="pulling" />);
 
     const pullingStep = screen.getByTestId('step-indicator-pulling');
-    expect(pullingStep.className).toContain('text-indigo-400');
+    expect(pullingStep.classList.contains('text-cloud-200')).toBe(true);
+    expect(pullingStep.querySelector('svg.animate-spin')).not.toBeNull();
   });
 
   it('marks previous steps as completed when on recreating', () => {

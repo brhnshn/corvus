@@ -60,13 +60,13 @@ export const UptimePage: React.FC = () => {
 
   const loadActiveData = React.useCallback(() => {
     if (activeTab === 'uptime') {
-      fetchServices();
+      return fetchServices();
     } else if (activeTab === 'snitch') {
-      fetchSnitches();
+      return fetchSnitches();
     }
   }, [activeTab, fetchServices, fetchSnitches]);
 
-  useLoadEffect(loadActiveData);
+  useLoadEffect(loadActiveData, true);
 
   useEffect(() => {
     isMountedRef.current = true;

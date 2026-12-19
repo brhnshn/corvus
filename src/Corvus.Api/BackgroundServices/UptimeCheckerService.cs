@@ -71,7 +71,21 @@ public partial class UptimeCheckerService : BackgroundService
         _httpClient = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(RunProbeLoopAsync(stoppingToken), RunPushLoopAsync(stoppingToken));
+
+    private async Task RunPushLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        do
+        {
+            try { await CheckPushMonitorsAsync(DateTime.UtcNow, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception ex) { _logger.LogWarning(ex, "Push monitör denetimi başarısız."); }
+        } while (await timer.WaitForNextTickAsync(ct));
+    }
+
+    private async Task RunProbeLoopAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("UptimeCheckerService başlatıldı (Periyot tabanlı denetim, tick: 5sn).");
 
@@ -84,7 +98,6 @@ public partial class UptimeCheckerService : BackgroundService
                 await RefreshSettingsCacheAsync(now);
                 await RefreshServicesCacheAsync(now);
                 await RunDueServiceChecksAsync(now, _cachedAlertThreshold, stoppingToken);
-                await CheckPushMonitorsAsync(now, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

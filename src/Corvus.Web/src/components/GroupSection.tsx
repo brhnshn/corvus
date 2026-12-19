@@ -78,19 +78,19 @@ export const GroupSection: React.FC<GroupSectionProps> = ({
       onDrop={onDrop}
       className={`space-y-3 p-3 rounded-2xl transition-all duration-200 ${
         isDragOver
-          ? 'border-2 border-dashed border-indigo-500 bg-indigo-500/10 shadow-lg shadow-indigo-500/10'
+          ? 'border-2 border-dashed border-[var(--action)] bg-[var(--action)]/10 shadow-lg shadow-[var(--action)]/10'
           : 'border border-transparent'
       }`}
     >
       {/* Group Header Bar */}
       <div 
         onClick={onToggleCollapse}
-        className="surface flex items-center justify-between px-3 py-2 rounded-[16px] border border-white/10 hover:bg-white/[0.10] cursor-pointer transition-colors group select-none font-mono text-xs font-semibold uppercase tracking-[0.8px] text-[#9ba0b5]"
+        className="surface flex items-center justify-between px-3 py-2 rounded-[16px] border border-white/10 hover:bg-white/[0.10] cursor-pointer transition-colors group select-none font-mono text-xs font-semibold uppercase tracking-[0.8px] text-text-secondary"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            className="p-1 rounded text-[#9ca3af] hover:text-[#e5e7eb] transition-transform duration-200"
+            className="p-1 rounded text-text-secondary hover:text-text-primary transition-transform duration-200"
             title={isCollapsed ? t('common.expand') : t('common.collapse')}
             aria-label={isCollapsed ? t('common.expand') : t('common.collapse')}
           >
@@ -126,12 +126,12 @@ export const GroupSection: React.FC<GroupSectionProps> = ({
             </form>
           ) : (
             <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.8px] text-[#eceef6] font-mono flex items-center gap-2 truncate">
-                <Layers className="w-3.5 h-3.5 text-[#9ba0b5] shrink-0" />
+              <h2 className="text-xs font-semibold uppercase tracking-[0.8px] text-text-primary font-mono flex items-center gap-2 truncate">
+                <Layers className="w-3.5 h-3.5 text-text-secondary shrink-0" />
                 <span className="truncate">{title}</span>
               </h2>
 
-              <span className="not-italic text-[11px] px-2 py-0.5 rounded-[10px] bg-white/10 text-[#9ba0b5] font-mono">
+              <span className="not-italic text-[11px] px-2 py-0.5 rounded-[10px] bg-white/10 text-text-secondary font-mono">
                 {count}
               </span>
 
@@ -139,7 +139,7 @@ export const GroupSection: React.FC<GroupSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleStartEdit}
-                  className="opacity-0 group-hover:opacity-100 p-1 text-[#9ca3af] hover:text-indigo-400 transition-opacity cursor-pointer"
+                  className="opacity-0 group-hover:opacity-100 p-1 text-text-secondary hover:text-[var(--action)] transition-opacity cursor-pointer"
                   title={t('groups.rename')}
                 >
                   <Pencil className="w-3 h-3" />
@@ -153,7 +153,7 @@ export const GroupSection: React.FC<GroupSectionProps> = ({
         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           {headerActions}
           {isDragOver && (
-            <span className="text-[11px] text-indigo-400 font-mono font-medium animate-pulse px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40">
+            <span className="text-[11px] text-[var(--action)] font-mono font-medium animate-pulse px-2 py-0.5 rounded bg-[var(--action)]/20 border border-[var(--action)]/40">
               {t('groups.dropHere')}
             </span>
           )}

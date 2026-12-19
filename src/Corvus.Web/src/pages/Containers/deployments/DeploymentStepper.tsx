@@ -77,7 +77,7 @@ export const DeploymentStepper: React.FC<DeploymentStepperProps> = ({
                       status === 'completed'
                         ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                         : status === 'active'
-                        ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/60 ring-2 ring-indigo-500/30'
+                        ? 'bg-cloud-200/20 text-cloud-200 border border-cloud-200/60 ring-2 ring-cloud-200/30'
                         : status === 'rolled_back'
                         ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50'
                         : status === 'failed'
@@ -104,7 +104,7 @@ export const DeploymentStepper: React.FC<DeploymentStepperProps> = ({
                     mt-2 text-[11.5px] font-medium truncate max-w-[90px] block transition-colors
                     ${
                       status === 'active'
-                        ? 'text-indigo-300 font-semibold'
+                        ? 'text-cloud-200 font-semibold'
                         : status === 'completed'
                         ? 'text-emerald-400'
                         : status === 'rolled_back'

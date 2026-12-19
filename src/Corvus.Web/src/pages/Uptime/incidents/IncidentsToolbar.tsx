@@ -33,8 +33,8 @@ export const IncidentsToolbar: React.FC<IncidentsToolbarProps> = ({
           onClick={() => onSubFilterChange('all')}
           className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
             subFilter === 'all'
-              ? 'bg-white text-black shadow-sm'
-              : 'text-[#9ba0b5] hover:text-[#eceef6] bg-white/[0.04] border border-white/10'
+              ? 'bg-cloud-200 text-[var(--on-action)] shadow-sm'
+              : 'text-text-secondary hover:text-text-primary bg-white/[0.04] border border-white/10'
           }`}
         >
           {t('common.all')} ({totalCount})
@@ -43,8 +43,8 @@ export const IncidentsToolbar: React.FC<IncidentsToolbarProps> = ({
           onClick={() => onSubFilterChange('active')}
           className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
             subFilter === 'active'
-              ? 'bg-white text-black shadow-sm'
-              : 'text-[#9ba0b5] hover:text-[#eceef6] bg-white/[0.04] border border-white/10'
+              ? 'bg-cloud-200 text-[var(--on-action)] shadow-sm'
+              : 'text-text-secondary hover:text-text-primary bg-white/[0.04] border border-white/10'
           }`}
         >
           {t('incidents.activeTab')} ({activeCount})
@@ -53,8 +53,8 @@ export const IncidentsToolbar: React.FC<IncidentsToolbarProps> = ({
           onClick={() => onSubFilterChange('resolved')}
           className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
             subFilter === 'resolved'
-              ? 'bg-white text-black shadow-sm'
-              : 'text-[#9ba0b5] hover:text-[#eceef6] bg-white/[0.04] border border-white/10'
+              ? 'bg-cloud-200 text-[var(--on-action)] shadow-sm'
+              : 'text-text-secondary hover:text-text-primary bg-white/[0.04] border border-white/10'
           }`}
         >
           {t('incidents.resolvedTab')} ({resolvedCount})
@@ -65,15 +65,15 @@ export const IncidentsToolbar: React.FC<IncidentsToolbarProps> = ({
         <button
           onClick={onRefresh}
           disabled={loading}
-          className="p-2 rounded-xl bg-white/[0.04] border border-white/10 text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer"
+          className="p-2 rounded-xl bg-white/[0.04] border border-white/10 text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer"
           title={t('common.refresh')}
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#d5d5dc]' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cloud-200' : ''}`} />
         </button>
 
         <button
           onClick={onCreate}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-black hover:bg-[#eceef6] rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm"
+          className="btn btn-cloud"
         >
           <Plus className="w-4 h-4" />
           {t('incidents.newIncident')}

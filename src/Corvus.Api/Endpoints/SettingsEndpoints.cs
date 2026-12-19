@@ -57,6 +57,8 @@ public static class SettingsEndpoints
             var toSave = new Dictionary<string, string>();
             foreach (var (k, v) in settings)
             {
+                // Registration changes go through the dedicated auth endpoint only.
+                if (string.Equals(k, "registration_enabled", StringComparison.OrdinalIgnoreCase)) continue;
                 if (v == "******" && existing.TryGetValue(k, out var oldVal))
                 {
                     toSave[k] = oldVal;

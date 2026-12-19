@@ -242,6 +242,8 @@ export interface ContainerImageRecreateRequest {
 }
 
 export interface ComposeFileDto {
+  composeFiles?: string[];
+  revision?: string;
   projectName: string;
   filePath: string;
   content: string;
@@ -254,6 +256,7 @@ export interface ComposeFileDto {
 }
 
 export interface SaveComposeFileRequest {
+  expectedRevision?: string;
   content: string;
   envContent?: string | null;
   restartStack?: boolean;

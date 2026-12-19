@@ -14,10 +14,10 @@ public class StatusPageEndpointsTests
 
         public Task<List<Service>> GetPublicServicesAsync() => Task.FromResult(PublicServices);
         public Task<List<Service>> GetAllAsync(string? systemId = null) => Task.FromResult(new List<Service>());
-        public Task<Service?> GetByIdAsync(string id) => Task.FromResult<Service?>(null);
+        public Task<Service?> GetByIdAsync(string id, string? owner = null) => Task.FromResult<Service?>(null);
         public Task<Service> CreateManualAsync(CreateServiceRequest request, string? systemId = null) => throw new NotImplementedException();
-        public Task<Service?> UpdateAsync(string id, UpdateServiceRequest request) => throw new NotImplementedException();
-        public Task<bool> DeleteAsync(string id) => Task.FromResult(true);
+        public Task<Service?> UpdateAsync(string id, UpdateServiceRequest request, string? owner = null) => throw new NotImplementedException();
+        public Task<bool> DeleteAsync(string id, string? owner = null) => Task.FromResult(true);
         public Task UpsertDockerServiceAsync(Service service) => Task.CompletedTask;
         public Task SyncDockerServicesAsync(List<string> activeContainerIds) => Task.CompletedTask;
         public Task SyncDockerBatchAsync(List<Service> services, List<string> activeContainerIds) => Task.CompletedTask;
@@ -51,10 +51,11 @@ public class StatusPageEndpointsTests
             return Task.FromResult(result);
         }
         public Task InsertAsync(UptimeCheck check) => Task.CompletedTask;
-        public Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d") => Task.FromResult(new List<UptimeCheck>());
+        public Task<UptimeSummary> GetSummaryAsync(string serviceId, string range, string? owner = null) => Task.FromResult(new UptimeSummary(0, 0, []));
+        public Task<List<UptimeCheck>> GetByServiceAsync(string serviceId, string range = "7d", int page = 1, string? owner = null) => Task.FromResult(new List<UptimeCheck>());
         public Task CleanupOldAsync(int retentionDays) => Task.CompletedTask;
         public Task AggregateDailyStatsAsync() => Task.CompletedTask;
-        public Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30) => Task.FromResult(new List<DailyUptimeStat>());
+        public Task<List<DailyUptimeStat>> GetDailyStatsAsync(string serviceId, int days = 30, string? owner = null) => Task.FromResult(new List<DailyUptimeStat>());
     }
 
     public class FakeIncidentRepository : IIncidentRepository

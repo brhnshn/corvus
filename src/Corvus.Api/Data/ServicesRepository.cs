@@ -7,10 +7,10 @@ namespace Corvus.Api.Data;
 public interface IServicesRepository
 {
     Task<List<Service>> GetAllAsync(string? systemId = null);
-    Task<Service?> GetByIdAsync(string id);
+    Task<Service?> GetByIdAsync(string id, string? owner = null);
     Task<Service> CreateManualAsync(CreateServiceRequest request, string? systemId = null);
-    Task<Service?> UpdateAsync(string id, UpdateServiceRequest request);
-    Task<bool> DeleteAsync(string id);
+    Task<Service?> UpdateAsync(string id, UpdateServiceRequest request, string? owner = null);
+    Task<bool> DeleteAsync(string id, string? owner = null);
     Task UpsertDockerServiceAsync(Service service);
     Task SyncDockerServicesAsync(List<string> activeContainerIds);
     Task SyncDockerBatchAsync(List<Service> services, List<string> activeContainerIds);
@@ -55,7 +55,7 @@ public partial class ServicesRepository : IServicesRepository
                o.http_method AS OverrideHttpMethod,
                o.expected_body AS OverrideExpectedBody,
                o.tags AS OverrideTags
-        FROM services s
+        FROM (SELECT * FROM services WHERE missing_since IS NULL) s
         LEFT JOIN service_overrides o ON (s.id = o.service_id OR (s.container_id IS NOT NULL AND s.container_id = o.container_id))";
 
     public async Task<List<Service>> GetAllAsync(string? systemId = null)
@@ -106,13 +106,21 @@ public partial class ServicesRepository : IServicesRepository
         return list;
     }
 
-    public async Task<Service?> GetByIdAsync(string id)
+    public async Task<Service?> GetByIdAsync(string id, string? owner = null)
     {
         using var conn = (Microsoft.Data.Sqlite.SqliteConnection)_db.CreateConnection();
-        var sql = $"{BaseSelectSql} WHERE s.id = @id";
+        return await FindServiceAsync(conn, null, id, owner);
+    }
+
+    private static async Task<Service?> FindServiceAsync(Microsoft.Data.Sqlite.SqliteConnection conn,
+        Microsoft.Data.Sqlite.SqliteTransaction? transaction, string id, string? owner)
+    {
+        var sql = $"{BaseSelectSql} WHERE s.id = @id AND (@owner IS NULL OR COALESCE(NULLIF(s.system_id, ''), 'local-host') = @owner)";
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
+        cmd.Transaction = transaction;
+        cmd.Parameters.AddWithValue("@owner", (object?)owner ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@id", id);
 
         using var reader = await cmd.ExecuteReaderAsync();

@@ -25,10 +25,9 @@ public class MultiNodePhase3Tests
         // Explicitly test non-existent socket path (works across Windows & Linux environments with active Docker daemon)
         var dockerClient = new AgentDockerClient("/nonexistent/corvus_test_docker.sock");
 
-        // Should return empty list without throwing when socket doesn't exist
+        // Missing socket must not be confused with a successful empty inventory.
         var containers = await dockerClient.GetContainersAsync();
-        Assert.NotNull(containers);
-        Assert.Empty(containers);
+        Assert.Null(containers);
 
         // When executing action on missing socket, returns graceful false response
         var rpcReq = new DockerRpcRequest(Action: "restart", ContainerId: "test-id");

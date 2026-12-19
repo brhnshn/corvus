@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { History, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api, type ActivityLogEntry } from '../../api/client';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -7,7 +7,7 @@ import { PageStage, MotionItem } from '../../components/ui/MotionStage';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
 import { ActivityTimelineFilter } from './ActivityTimelineFilter';
 import { useI18n } from '../../i18n';
-import { useLoadEffect } from '../../hooks/useLoadEffect';
+import { useLoadEffect, usePageRefresh } from '../../hooks/useLoadEffect';
 import { useActiveSystem } from '../../hooks';
 
 export const ActivityTimelinePage: React.FC = () => {
@@ -24,25 +24,46 @@ export const ActivityTimelinePage: React.FC = () => {
 
   const { systemId: activeSystemId, systemName: activeSystemName } = useActiveSystem();
 
+  const [failed, setFailed] = useState(false);
+  const query = useRef<AbortController | null>(null);
   const fetchLogs = useCallback(async (isRefresh = false) => {
+    query.current?.abort();
+    const controller = new AbortController();
+    query.current = controller;
+    const { signal } = controller;
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
       const targetSystemId = scope === 'all' ? 'all' : (activeSystemId || 'local-host');
-      const res = await api.getActivityLogs(page, 50, category, search, targetSystemId);
+      const res = await api.getActivityLogs(page, 50, category, search, targetSystemId, signal);
+      if (signal.aborted) return;
+      setFailed(false);
       setLogs(res.items);
       setTotalPages(res.totalPages || 1);
       setTotalCount(res.totalCount);
     } catch (err) {
+      if (signal.aborted) return;
+      setFailed(true);
       console.warn('[ActivityTimeline] Loglar yüklenemedi:', err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [page, category, search, scope, activeSystemId]);
 
-  useLoadEffect(fetchLogs);
+  const loadQuery = useCallback(() => {
+    setLoading(true);
+    const timer = setTimeout(fetchLogs, search ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      query.current?.abort();
+    };
+  }, [fetchLogs, search]);
+  useLoadEffect(loadQuery);
+  usePageRefresh(fetchLogs);
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat);
@@ -102,6 +123,8 @@ export const ActivityTimelinePage: React.FC = () => {
           <RefreshCw className="w-6 h-6 animate-spin text-[var(--cloud-200)] mx-auto mb-2" />
           <span>{t('activity.loading')}</span>
         </div>
+      ) : failed ? (
+        <p role="alert" className="text-sm text-[var(--status-down)]">{t('dashboard.loadFailed')}</p>
       ) : logs.length === 0 ? (
         <div className="py-16 text-center border border-dashed border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6">
           <History className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2 opacity-50" />

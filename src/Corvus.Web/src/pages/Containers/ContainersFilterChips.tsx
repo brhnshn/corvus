@@ -23,7 +23,7 @@ export const ContainersFilterChips: React.FC<ContainersFilterChipsProps> = ({
   const { t } = useI18n();
 
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+    <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:gap-2 lg:overflow-visible pb-1 scrollbar-none">
       <FilterChip
         label={t('common.all')}
         count={totalCount}

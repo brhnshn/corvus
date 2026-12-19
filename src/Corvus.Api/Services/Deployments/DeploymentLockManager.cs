@@ -8,67 +8,26 @@ public interface IDeploymentLockManager
     bool IsLocked(string containerId);
 }
 
-public class DeploymentLockManager : IDeploymentLockManager
+public sealed class DeploymentLockManager : IDeploymentLockManager
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lease> _locks = new(StringComparer.OrdinalIgnoreCase);
 
     public bool TryAcquireLock(string containerId, out IDisposable releaser)
     {
-        if (string.IsNullOrWhiteSpace(containerId))
-        {
-            releaser = NoopDisposable.Instance;
-            return false;
-        }
-
-        var sem = _locks.GetOrAdd(containerId, _ => new SemaphoreSlim(1, 1));
-        if (sem.Wait(0))
-        {
-            releaser = new Releaser(sem, () =>
-            {
-                // kilit serbest bırakıldığında
-            });
-            return true;
-        }
-
-        releaser = NoopDisposable.Instance;
-        return false;
+        var lease = new Lease(this, containerId);
+        releaser = lease;
+        return !string.IsNullOrWhiteSpace(containerId) && _locks.TryAdd(containerId, lease);
     }
 
-    public bool IsLocked(string containerId)
+    public bool IsLocked(string containerId) =>
+        !string.IsNullOrWhiteSpace(containerId) && _locks.ContainsKey(containerId);
+
+    private sealed class Lease(DeploymentLockManager owner, string key) : IDisposable
     {
-        if (string.IsNullOrWhiteSpace(containerId)) return false;
-        if (_locks.TryGetValue(containerId, out var sem))
-        {
-            return sem.CurrentCount == 0;
-        }
-        return false;
-    }
-
-    private sealed class Releaser : IDisposable
-    {
-        private readonly SemaphoreSlim _semaphore;
-        private readonly Action _onDispose;
-        private int _disposed;
-
-        public Releaser(SemaphoreSlim semaphore, Action onDispose)
-        {
-            _semaphore = semaphore;
-            _onDispose = onDispose;
-        }
-
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                _semaphore.Release();
-                _onDispose();
-            }
+            if (!string.IsNullOrWhiteSpace(key))
+                owner._locks.TryRemove(new KeyValuePair<string, Lease>(key, this));
         }
-    }
-
-    private sealed class NoopDisposable : IDisposable
-    {
-        public static readonly NoopDisposable Instance = new();
-        public void Dispose() { }
     }
 }

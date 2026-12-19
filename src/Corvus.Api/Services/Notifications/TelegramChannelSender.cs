@@ -42,15 +42,13 @@ public class TelegramChannelSender : ITelegramChannelSender
             """;
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var res = await client.PostAsync(url, content, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Telegram bot API hata döndü: {StatusCode}", res.StatusCode);
-            }
+            using var res = await client.PostAsync(url, content, ct);
+            res.EnsureSuccessStatusCode();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Telegram bildirimi gönderilemedi.");
+            _logger.LogWarning("Notification delivery failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 }

@@ -5,21 +5,19 @@
 <h1 align="center">Corvus</h1>
 
 <p align="center">
-  <strong>Tek konteyner. 30 MB'ın altında RAM. Docker, uptime, SSL ve herkese açık durum sayfası.</strong>
+  <strong>Docker, erişilebilirlik ve izinli MCP erişimi tek panelde.</strong>
 </p>
 
 <p align="center">
-  Homelab'ler ve VPS filoları için .NET 9 Native AOT ile yazılmış self-hosted kontrol paneli.
+  Homelab'ler ve VPS filoları için .NET 10 Native AOT ile yazılmış self-hosted kontrol paneli.
 </p>
 
 <p align="center">
   <a href="https://demo.usecorvus.me"><img src="https://img.shields.io/badge/Canl%C4%B1_Demo-demo.usecorvus.me-10b981?logo=googlechrome&logoColor=white" alt="Canlı Demo" /></a>
   <a href="https://usecorvus.me"><img src="https://img.shields.io/badge/Web_Sitesi-usecorvus.me-blue?logo=googlechrome" alt="Web Sitesi" /></a>
-  <img src="https://img.shields.io/badge/.NET-9.0_Native_AOT-512BD4?logo=dotnet" alt=".NET 9" />
-  <img src="https://img.shields.io/badge/RAM_T%C3%BCketimi-%3C30_MB-success" alt="RAM <30MB" />
+  <img src="https://img.shields.io/badge/.NET-10.0_Native_AOT-512BD4?logo=dotnet" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Konteyner-ghcr.io%2Fbrhnshn%2Fcorvus-24292e?logo=github" alt="GHCR Image" />
-  <img src="https://img.shields.io/badge/Veritaban%C4%B1-SQLite_+_PostgreSQL_+_Dapper.AOT-003B57?logo=sqlite" alt="Veritabanı" />
-  <img src="https://img.shields.io/badge/Testler-503_Ba%C5%9Far%C4%B1l%C4%B1-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/Veritaban%C4%B1-SQLite_+__Dapper.AOT-003B57?logo=sqlite" alt="Veritabanı" />
   <a href="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml"><img src="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/badge/CodeRabbit-Reviewed-ff5722?logo=coderabbit" alt="CodeRabbit" /></a>
   <img src="https://img.shields.io/badge/i18n-%C4%B0ngilizce_%7C_T%C3%BCrk%C3%A7e-blue" alt="i18n" />
@@ -31,44 +29,20 @@
   <a href="README.tr.md"><img src="https://img.shields.io/badge/Dil-T%C3%BCrk%C3%A7e-red?style=for-the-badge" alt="Türkçe" /></a>
 </p>
 
-<p align="center">
-  <a href="https://demo.usecorvus.me"><img src=".github/assets/corvus-demo.gif" alt="Corvus: genel bakış, konteynerler, uptime ve herkese açık durum sayfası" width="100%" /></a>
-</p>
+## Corvus 2.0
 
-<p align="center">
-  <strong><a href="https://demo.usecorvus.me">▶ Canlı demoyu deneyin</a></strong> · kurulum ve kayıt gerekmez
-</p>
+Sunucu kaynaklarını, konteynerleri ve erişilebilirliği tek Hub üzerinden izle. Uzak makineleri dışarı doğru bağlanan Agent ile ekle. Verileri SQLite biriminde sakla.
 
----
+![Genel Bakış](docs/screenshots/dashboard-tr.png)
 
-## 🌟 Genel Bakış
+_Görüntüler örnek verilerle oluşturuldu. Genel demo ve son yayımlanan imaj daha eski bir sürümü gösterebilir._
 
-Çoğu homelab'de bir konteyner yöneticisi, bir uptime izleyici ve bir durum sayfası yan yana çalışır. **Corvus bunların hepsini tek konteynerde yapar**; gömülü SQLite veritabanı kullanır, harici servis gerektirmez.
+[Konteynerler](docs/screenshots/containers-tr.png) · [MCP](docs/screenshots/mcp-tr.png) · [Mobil](docs/screenshots/mobile-tr.png) · [Mimari](docs/architecture.tr.md) · [Kuzgun](docs/design-system.tr.md)
 
-| 🐳 Docker | 📈 Uptime & SSL | 🌐 Durum Sayfası | 🛰️ Çoklu Sunucu |
-|:---|:---|:---|:---|
-| Başlat/durdur, loglar, web terminali, Compose editörü ve geri almalı tek tık dağıtım | HTTP/TCP/ping kontrolleri, SSL bitiş takibi; Discord, Telegram, Slack, e-posta, ntfy ve webhook bildirimleri | Olay ve bakım notları içeren, giriş gerektirmeyen herkese açık durum sayfası | Sadece dışa bağlanan uç ajan (<10 MB RAM) uzak VPS'leri aynı panele getirir |
+## Tek Compose dosyasıyla kurulum
 
-**Ne kadar hafif?** Üretimde, 17 başka konteynerin yanında `docker stats` Corvus için **~26 MB** gösteriyor. Bunun sebebi Native AOT derleme (JIT ve çalışma zamanı sanal makinesi yok), ~45 MB imaj ve agresif GC/`malloc_trim` ayarları; ayrıntılar [aşağıda](#-native-aot-mühendislik-avantajı).
+Boş bir dizinde `docker-compose.yml` olarak kaydet. Sürümü sabitlemek için `latest` yerine `2.0.0` yaz.
 
----
-
-## ⚡ 10 Saniyede Hızlı Başlangıç
-
-Docker çalıştıran sunucunuzda Corvus'u tek bir komutla anında ayağa kaldırın:
-
-### Seçenek A: Tek Satırlık Docker Komutu (Corvus Sunucu)
-```bash
-docker run -d \
-  --name corvus \
-  --restart unless-stopped \
-  -p 8090:8090 \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v corvus-data:/data \
-  ghcr.io/brhnshn/corvus:latest
-```
-
-### Seçenek B: Docker Compose (`compose.yaml`)
 ```yaml
 services:
   corvus:
@@ -76,30 +50,74 @@ services:
     container_name: corvus
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${CORVUS_BIND_ADDRESS:-127.0.0.1}:8090:8090"
     environment:
       - CORVUS_PORT=8090
       - CORVUS_DATA_DIR=/data
       - DOCKER_SOCKET=/var/run/docker.sock
       - CORVUS_AUTH_ENABLED=true
-      - CORVUS_AUTH_USER=admin
-      - CORVUS_AUTH_PASS=corvus123
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Docker socket mount:
+      # A :ro bind still permits write operations through the Docker API.
+      # Restrict API calls through a policy-enforcing proxy for monitoring.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Persistent SQLite database volume
       - corvus-data:/data
 
 volumes:
   corvus-data:
 ```
 
-```bash
-docker compose up -d
+```sh
+docker compose up -d --wait
 ```
 
-**Opsiyonel: socket proxy (`tecnativa/docker-socket-proxy`).** `docker.sock` dosyasını okuma-yazma bağlamak fiilen host üzerinde root erişimi demektir. Bunun yerine Corvus, Docker'a düz TCP üzerinden bağlanabilir (`DOCKER_HOST=tcp://socket-proxy:2375`; `DOCKER_SOCKET`'ten önceliklidir, TLS'li TCP desteklenmez). Yorum satırı halinde bir örnek [`docker-compose.yml`](docker-compose.yml) içinde bulunur. `unix://` öneki de kabul edilir.
+[Yerel paneli](http://127.0.0.1:8090) aç ve uzak erişim vermeden önce ilk yönetici hesabını oluştur. Uzak sunucu için önce kendi bilgisayarında `ssh -N -L 8090:127.0.0.1:8090 kullanici@sunucu` çalıştır. Paylaşılan erişimde HTTPS kullan. Yeni varsayılan adres yalnız yerel bağlantıları kabul eder. Yükseltmeden önce `CORVUS_BIND_ADDRESS` değerini, mevcut vekil yönlendirmesini ve veri birimini kontrol et.
 
-### Seçenek C: Corvus Uç Ajan (Edge Agent - Uzak Düğümler İçin)
-Ek VPS ve uç sunucularınızı dışa açık port açmadan izlemek için ultra hafif (<10 MB RAM) ajanı başlatın:
+2.0’da yeni kurulum için sunucuda `docker compose exec corvus ./Corvus.Api --setup-code` çalıştır. On dakika geçerli kodla [beş adımı](docs/first-run.tr.md) tamamla. Yerel yönetim izinleri ve MCP kapalı başlar. Mevcut kullanıcıları olan kurulumlar bu akışı atlar.
+
+Docker soketi salt okunur bağlandığında bile sunucuyu değiştirebilir. İzleme için yazmayı engelleyen [soket vekilini](docker-compose.monitor.yml) kullan. Host SSH, systemd ve dosya yönetimi için [Linux erişimini ayrıca etkinleştir](docs/host-access.md).
+
+### İlk kurulum
+
+![Karşılama](docs/screenshots/setup-welcome-tr.png)
+
+<details>
+<summary>Beş adımı göster · örnek veriler</summary>
+
+![Yönetici hesabı](docs/screenshots/setup-claim-tr.png)
+
+![Sistem kontrolleri](docs/screenshots/setup-checks-tr.png)
+
+![Yerel izinler](docs/screenshots/setup-permissions-tr.png)
+
+![MCP bağlantısı](docs/screenshots/setup-assistant-tr.png)
+
+![Özet](docs/screenshots/setup-summary-tr.png)
+
+</details>
+
+[Kurulum ve yükseltme](docs/first-run.tr.md) · [Yapay zekâ ajanları için kurulum](docs/ai-setup.tr.md) · [MCP](docs/mcp.tr.md)
+
+## MCP
+
+Ayarlar → MCP bölümünde süreli bağlantı oluştur. Tek hedef seçip yalnız `memory_read` izni ver. Ajandan RAM kullanımını ve ölçüm saatini iste. Tam yetki varsayılan kapalıdır. Sunucu yapılandırması, hesap rolü ve zorunlu onaylar geçerliliğini korur.
+
+[Codex · Claude Code · Streamable HTTP](docs/mcp.tr.md)
+
+### İsteğe bağlı uzak ajan
+
+Her hedefe özel anahtarı ve Hub adresini kullan. Agent dışarıya doğru şu WebSocket yoluna bağlanır `/api/v1/agent/tunnel`.
+
 ```bash
 docker run -d \
   --name corvus-agent \
@@ -108,22 +126,17 @@ docker run -d \
   -v /proc:/host/proc:ro \
   -v /sys:/host/sys:ro \
   -e CORVUS_HUB_URL=wss://corvus.alanadiniz.com \
-  -e CORVUS_SYSTEM_TOKEN=crv_live_... \
+  -e CORVUS_NODE_KEY=YOUR_NODE_KEY \
   ghcr.io/brhnshn/corvus-agent:latest
 ```
-
-Tarayıcınızdan **`http://localhost:8090`** adresine (veya kamuya açık durum sayfası için **`http://localhost:8090/status`** adresine) gidin.
-
----
 
 ## 🎯 Mimari Kapsam ve Felsefe
 
 | Mimari Boyut | Corvus Tasarım Yaklaşımı | Geleneksel Hantal Çözümler |
 |:---|:---|:---|
 | **Konteyner Ayak İzi** | **Tek ve Bağımsız Konteyner** (~45 MB imaj) | Çoklu konteyner zorunluluğu (Uygulama + DB + Önbellek) |
-| **Boşta RAM Tüketimi** | **Tüm özellikler birlikte <30 MB RAM** (Workstation GC + `malloc_trim`) | Her araç ayrı süreç, her birinin ayrı bellek bütçesi |
 | **Veritabanı Bağımlılığı**| **Sıfır Harici DB** (Gömülü SQLite WAL, tek `.db` dosyası) | Bazı araçlar ayrı PostgreSQL veya MongoDB ister |
-| **Docker Entegrasyonu** | **Soket (sadece izleme için `:ro`) veya en az yetkili [socket proxy](#seçenek-b-docker-compose-composeyaml)** | Doğrudan, root eşdeğeri soket erişimi |
+| **Docker Entegrasyonu** | **Soket (tam API erişimi) veya en az yetkili [socket proxy](#seçenek-b-docker-compose-composeyaml)** | Doğrudan, root eşdeğeri soket erişimi |
 | **Birleşik Kapsam** | **Konteyner Yaşam Döngüsü + Uptime & SSL + Kamusal Durum Sayfası** | 2-3 farklı bağımsız araca bölünmüş mimari |
 | **Yedekleme ve Taşınabilirlik**| **Tek dosya kopyalama veya `VACUUM INTO` anlık görüntü indirme** | Veritabanı dökümleri (`pg_dump`, `mongodump`, volume dışa aktarma) |
 
@@ -134,7 +147,7 @@ Tarayıcınızdan **`http://localhost:8090`** adresine (veya kamuya açık durum
 Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgısını çürütmek için sıfırdan tasarlandı:
 
 1. **Sıfır CLR Sanal Makine Yükü:** Önceden (`PublishAot=true`) doğrudan optimize edilmiş Linux x64/ARM64 ELF makine koduna derlenir. İmaj içinde JIT derleyicisi, dinamik IL üretimi veya ağır çalışma zamanı metaverileri bulunmaz.
-2. **Minimal Temel İmaj:** `mcr.microsoft.com/dotnet/runtime-deps:9.0` (kırpılmış minimal glibc) üzerinde çalışır; temel işletim sistemi katmanı yalnızca ~13 MB'tır.
+2. **Minimal Temel İmaj:** `mcr.microsoft.com/dotnet/runtime-deps:10.0`.
 3. **Agresif Düşük Bellek Optimizasyonları:**
    - Eşzamanlı olmayan iş istasyonu GC'si (`ServerGarbageCollection=false`, `DOTNET_gcConcurrent=0`).
    - Tutucu bellek politikası (`DOTNET_GCConserveMemory=9`).
@@ -152,26 +165,25 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
 - **🚀 Native AOT Konteyner Dağıtım Merkezi & CI/CD Dağıtım Webhook'u:**
   - **Self-Hosted PaaS Motoru (`DeploymentEngine.cs`):** 5 aşamalı görsel ilerleme çubuğu (`Kuyrukta` ➔ `İmaj Çekiliyor` ➔ `Yeniden Oluşturuluyor` ➔ `Sağlık Kontrolü` ➔ `Canlı`) ile tek tıkla konteyner dağıtımı.
   - **Fail-Fast Ön Çekim Kapısı (%100 Kesintisiz Çalışma Güvencesi):** Yeni imaj katmanları çekilip doğrulanmadan çalışan konteyner asla durdurulmaz veya adı değiştirilmez; registry 401/404 dönerse veya zaman aşımına uğrarsa kesinti yaşanmadan dağıtım derhal durdurulur.
-  - **Deterministik Nano-Rollback:** Çalışan konteyneri benzersiz bir zaman damgasıyla (`_corvus_backup_${timestamp}_${guid}`) yedekler; yeni sürümün başlatılması veya sağlık kontrolü başarısız olursa sıfır kesintiyle otomatik rollback uygular.
+  - **Denetimli geri dönüş.** Tek örnekli geçişte hizmet kısa süre durabilir. Yeni örnek, veri bağlantıları ve sağlık kontrolü doğrulandıktan sonra devir kaydedilir. Yedek bu kayıttan sonra temizlenir.
   - **Çift Hatlı Tamponlama Mimarisi:** Canlı Docker imaj çekim ilerleme satırlarını RAM üzerinden `IEventBroadcaster` ile milisaniyenin altında SSE abonelerine akıtırken, SQLite WAL veritabanı kilitlerini (`SQLITE_BUSY`) önlemek için veritabanına toplu (batch) yazım uygular.
   - **Senkron CI/CD Boru Hattı Kapısı (`&wait=true`):** `POST /api/hooks/deploy/{token}?wait=true` uç noktası HTTP bağlantısını açık tutarak başarıda HTTP 200, başarısızlıkta HTTP 500 döner; böylece GitHub Actions iş akışları harici araçlara gerek duymadan hatayı anında yakalar.
   - **Modüler ANSI Terminali ve Dayanıklı F5 Yeniden Bağlantısı:** Regex arama ve panoya kopyalama özellikli koyu terminal konsolu; `localStorage` üzerinden sayfa yenilense dahi aktif dağıtım akışına sıfır veri kaybıyla yeniden bağlanır.
   - **Sıfır Sürtünmeli CI/CD Webhook Sihirbazı:** Tek tıkla güvenli dağıtım tokeni ve kullanıma hazır GitHub Actions `.github/workflows/deploy.yml` YAML kod şablonu üretir.
 
 - **🌐 Çoklu Sistem Yönetimi Kokpiti ve Uç Ajanı (`/systems`):**
-  - **Sıfır Açık Port (Zero-Inbound) Mimarisi:** İzlenen uç sunucular Corvus Hub merkezine şifreli TLS WebSocket (`/agent/connect`) üzerinden dışa doğru (outbound) bağlanır; uç sunucuda hiçbir port açmaya veya güvenlik duvarı kuralına gerek kalmaz.
-  - **Ultra Hafif Uç Ajanı (`src/Corvus.Agent`):** <10 MB RAM harcayan, doğrudan Linux `/proc` dosya sisteminden CPU, RAM, Disk ve Ağ telemetrisi toplayan .NET 9 Native AOT ikili paketi.
+  - **Sıfır Açık Port (Zero-Inbound) Mimarisi:** İzlenen uç sunucular Corvus Hub merkezine şifreli TLS WebSocket (`/api/v1/agent/tunnel`) üzerinden dışa doğru (outbound) bağlanır; uç sunucuda hiçbir port açmaya veya güvenlik duvarı kuralına gerek kalmaz.
+  - **Ultra Hafif Uç Ajanı (`src/Corvus.Agent`):** <10 MB RAM harcayan, doğrudan Linux `/proc` dosya sisteminden CPU, RAM, Disk ve Ağ telemetrisi toplayan .NET 10 Native AOT ikili paketi.
   - **Sıfır Tahsisli In-Memory Ring Buffer:** 128 baytlık unmanaged struct ile RAM'de 60 telemetri noktasını (3 dakika) tutar (sunucu başına ~7.2 KB RAM) ve her 60 saniyede bir toplu olarak diske yazar.
   - **100ms Uyarlanabilir Sistemler SSE Akışı (`/api/systems/{id}/stream`):** Sıfır sorgu döngüsü (polling) ek yüküyle gösterge paneline anlık canlı telemetri akışı sağlar.
   - **Tünel Üzerinden Uzaktan Docker Orkestrasyonu:** Farklı VPS veya sunuculardaki konteynerleri (`start`, `stop`, `restart`, `logs`) doğrudan Corvus arayüzünden yönetin.
   - **1 Tıkla Sunucu Kaydı:** Kriptografik güvenli token (`crv_live_...`) içeren tek satırlık Docker çalıştırma komutu üretimi.
-- **⚙️ Linux Systemd Servis Yönetimi & Canlı Journalctl:**
-  - Beyaz liste korumalı, regex denetimli Linux systemd birim durum incelemesi (`/api/systemd/services`).
-  - Yaşam döngüsü kontrolü: Güvenli yönetici denetimleriyle başlatma, durdurma, yeniden başlatma, açılışa ekleme ve açılıştan kaldırma.
-  - `journalctl -u {service} -n 100` ile canlı yürütme loglarını tarayıcıya akıtma.
-- **📝 Görsel Docker Compose & .env Yığın Editörü:**
-  - Otomatik TAB tuşu girinti desteği, kaydedilmemiş değişiklik uyarısı ve kayıt öncesi otomatik `.bak` yedeği alan tarayıcı içi kod editörü.
-  - Anlık akıtılan deploy süreci ve olası hata anında otomatik geri alma (rollback) korumalı tek tıkla konteyner re-create.
+- **⚙️ Linux systemd ve günlükler**
+  - Hub veya seçilen ajandaki servisleri inceleyin. Yöneticiler servisleri yönetebilir ve günlükleri okuyabilir.
+  - **Canlı izle** her yanıttan iki saniye sonra yeni kayıtları sorgular. Sorguları durdurmak için izlemeyi durdurun veya pencereyi kapatın.
+- **📝 Compose düzenleyicisi**
+  - YAML veya `.env` düzenlemeden önce hedef adını ve kimliğini kontrol edin. Düzenleyici değiştirdiği her dosyanın `.bak` yedeğini alır.
+  - Önce kaydedin, sonra dönen sürümü Docker Compose ile uygulayın. İşlem kesilirse yeniden denemeden önce projenin durumunu kontrol edin.
 - **⌨️ Genel Komut Paleti (`Ctrl+K` / `Cmd+K`) & Mikro-Animasyonlar:**
   - **Sıfır Bağımlılıklı Bulanık Arama (`fuzzySearch.ts`):** Hafif harf dizisi eşleme algoritması ile tüm sayfalara, konteynerlere, hızlı eylemlere ve ayarlara anında erişim.
   - **Tam Klavye Gezinmesi:** Ok tuşları (`↑`/`↓`/`Enter`) ve doğrudan kısayollar (`G D` Genel Bakış, `G C` Konteynerler, `G S` Sistemler, `G A` Olay Geçmişi, `R` Yenile).
@@ -184,11 +196,7 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
   - **Kullanıcı Tanımlı Eşik Kuralları (`014_alert_rules.sql`):** Ayarlanabilir ihlal süresi ve spam önleyici cooldown süreleriyle CPU, RAM ve Disk % eşikleri belirleme.
   - **Arka Plan Kayan Pencere Değerlendiricisi (`ThresholdEvaluatorService.cs`):** 20 saniyede bir periyodik değerlendirme ile anlık sıçramalarda sahte alarmları (flapping) engelleyen akıllı izleme.
   - **Çok Kanallı Bildirim İletimi:** Eşik aşımı ve `[DÜZELDİ]` toparlanma durumlarında Discord, Telegram, Slack, SMTP, Ntfy ve Webhook kanallarına gerçek zamanlı bildirim.
-- **🎨 ObsidianUI Tasarım Sistemi & Hareket Fiziği Motoru:**
-  - **Bulut Beyazı Teması:** Yüksek kontrastlı nötr palet (`#F5F6F8`) ve dikkat dağıtmayan sıfır-gradyan tasarımı.
-  - **Eşik Tabanlı Renk Semantiği:** Doğrudan operasyonel sağlık eşiklerine bağlı katı renk kuralları (<%70 yeşil `#34d399`, %70-89 kehribar sarı `#fbbf24`, >=%90 gül kırmızısı `#f87171`).
-  - **Yay Fiziği Mikro-Animasyonlar:** 180ms - 220ms yavaşlama fiziği (`cubic-bezier(0.16, 1, 0.3, 1)`) ve yerleşik `prefers-reduced-motion` desteği.
-  - **Modüler UI Bileşen Kütüphanesi (`src/components/ui/`):** Tek dosyaya kod yığma yasağına tam uyumlu bileşenler: `Button`, `Modal`, `Pill`, `ProgressBar`, `StatTile`, `SearchInput`, `FilterChip`, `TagChip`, `Segment`, `Sheet`, `Toast`, `EmptyState`, `SslBadge`, `HistoryBars`.
+- **[Kuzgun](docs/design-system.tr.md)** · Tek koyu tema, ortak kontroller ve iki genel bakış düzeni.
 - **🔐 3 Seviyeli Rol Tabanlı Yetkilendirme (RBAC) & Güvenlik Zırhı:**
   - Granüler `admin` (tam sistem yetkisi), `operator` (konteyner ve yığın operasyonları) ve `viewer` (salt okuma denetimi) rolleri ile `CorvusAuthFilter` koruması.
   - **Zero-Trust Ağ Koruması & SSRF Savunması (`SsrfGuard`):** Uptime kontrolleri ve webhook isteklerinde AWS/GCP/Azure Cloud Metadata (`169.254.169.254`), IPv6 link-local ve DNS rebinding saldırılarını ağ seviyesinde engeller.
@@ -239,7 +247,7 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
   - Veritabanı ayarını dinamik dinleyen ve temizlik sonrası `PRAGMA optimize;` çalıştıran `RetentionCleanupService`.
 - **🖥️ Bağımsız Konteyner Teşhis & Detay Paneli (`/containers/:id`):**
   - **Tam Ekran Komuta Merkezi:** Konteyner inceleme, canlı telemetri, loglar, web terminali ve kaynak yönetimi deneyimi kısıtlı modal pencerelerden çıkarılarak doğrudan URL ile erişilebilir, yer imlerine eklenebilir ve derin bağlantılı (`?tab=`) bağımsız bir kontrol merkezine dönüştürüldü (`pages/ContainerDetail/`).
-  - **Tarihsel Telemetri Zaman Serisi Grafikleri (`ContainerHistoricalCharts.tsx`):** Recharts Area grafikleriyle çalışan konteynerin anlık ve geçmiş CPU yükünü (% vCPU) ve bellek kullanım eğilimini dinamik degrade renkler ve araç ipuçlarıyla görselleştirme.
+  - **Tarihsel Telemetri Zaman Serisi Grafikleri (`ContainerHistoricalCharts.tsx`):** `ObsidianAreaChart` grafikleriyle çalışan konteynerin anlık ve geçmiş CPU yükünü (% vCPU) ve bellek kullanım eğilimini dinamik degrade renkler ve araç ipuçlarıyla görselleştirme.
   - **Büyük/Küçük Harf Toleranslı Normalleştirilmiş Veri Katmanı (`inspectHelpers.ts`):** Docker daemon'ın PascalCase çıktıları ile istemci tarafındaki camelCase eşleşmesini güvenceye alarak Ortam Değişkenleri (`Env`), Dışa Açılan Portlar, Docker Ağları ve Depolama Bağlama Noktalarını (`Mounts`) eksiksiz haritalama.
   - **Sıfır Kesintili Canlı Kaynak Güncelleme (`POST /api/containers/{id}/update`):** Konteyneri durdurmadan veya yeniden başlatmadan canlı CPU kotası (`NanoCpus`), RAM limiti (`Memory`) ve Yeniden Başlatma İlkesi (Restart Policy) değiştirme.
   - **Entegre Canlı Log İzleyici & xterm Web Terminali:** Tam ekran xterm.js tabanlı etkileşimli kabuk (`TerminalTab.tsx`) ve kelime arama filtreli, otomatik kaydırmalı SSE log akışı (`LogsTab.tsx`).
@@ -249,11 +257,9 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
   - **Tıklanabilir Yayınlanan Portlar:** Dışa açılan portlar (`host:port ↗`) yeni tarayıcı sekmesinde doğrudan açılabilir köprü bağlantılarına dönüştürüldü.
 - **📦 OCI Registry İmaj Takipçisi & Digest İzleyici (Image Sentinel):**
   - **Sıfır Bant Genişliği Tüketimiyle Güncelleme Tespiti (`OciRegistryClient.cs`):** Docker Hub, GitHub Container Registry (GHCR) ve Quay üzerinde `/v2/{repo}/manifests/{tag}` adreslerine sıfır gövdeli HEAD istekleri atarak büyük imaj katmanlarını indirmeden üst sürüm olup olmadığını tespit eden istemci.
-  - **Tek Tıkla Güvenli Yeniden Oluşturma (`POST /api/containers/{id}/recreate`):** Konteyner listesinde amber "Güncelleme Var" rozeti ve tek tıkla yeni imajı çekip aynı konfigürasyonla kesintisiz yeniden ayağa kaldırma (`ImageUpdateModal.tsx`).
-- **📝 Docker Compose YAML İnceleyici & Tarayıcı İçi Güvenli Düzenleyici:**
-  - **Dizin Aşımı Korumalı YAML Servisi (`ComposeFileService.cs`, `ComposeEndpoints.cs`):** Compose etiketlerinden dosya yolunu çözer, dizin aşımı (`..`) girişimlerini engeller ve diske yazmadan önce otomatik `.bak` yedeği alır.
-  - **Modüler Tarayıcı İçi Editör (`ComposeConfigModal.tsx`):** Monospace formatlama, satır sayısı, dosya boyutu göstergesi ve "Kaydet ve Stack'i Yeniden Başlat" aksiyonu.
-  - **Docker Compose Stack Toplu Eylemleri (`ComposeStackGroup.tsx`):** Proje grubu başlıklarında tek tıkla tüm stack'i Yeniden Başlatma, Başlatma ve Durdurma butonları.
+  - **İmaj güncellemesi** `POST /api/containers/{id}/recreate` yerel konteyneri yeni imajla değiştirmeyi dener. İşlem sırasında hizmet kesintisi olabilir. Dağıtım durumunu ve sağlık sonucunu kontrol edin.
+- **📝 Compose projeleri**
+  - Yöneticiler seçilen Linux ajanının yönettiği mevcut projeleri düzenleyebilir. Proje başlığından grubu başlatabilir, durdurabilir veya yeniden başlatabilirler.
 - **🛡️ Olay Güdümlü Kendi Kendini Onarma (Auto-Healing) & Gelen Dağıtım Webhook'ları:**
   - **Döngü Korumalı Otomatik Kurtarma (`AutoHealingService.cs`):** Sıfır olmayan çıkış koduyla çöken konteynerler anında tespit edilip yeniden başlatılır; kayan pencere algoritmasıyla (15 dakikada en fazla 2 deneme) sonsuz flapping döngüleri engellenir.
   - **Çok Kanallı Kurtarma Alarmları (`NotificationService.cs`):** Başarılı otomatik kurtarmalarda Discord, Telegram, Slack, SMTP, Ntfy ve Webhook kanallarına anında bildirim gönderilir.
@@ -311,9 +317,43 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
   - SQLite WAL modu, `PRAGMA busy_timeout = 5000;`, `PRAGMA synchronous = NORMAL;`, `PRAGMA cache_size = -2000;`.
   - Çok iş parçacıklı bellek şişmesini engelleyen konteyner seviyesinde glibc arena sınırlaması (`MALLOC_ARENA_MAX=2`) ve akış tabanlı HTTP başlık okuması.
   - Zaman serisi telemetri tablolarında kompozit performans indeksleri (`004_performance_indexes.sql`).
-  - `React.lazy` ve Vite `manualChunks` ile kod ayrıştırma (ilk paket boyutu <200 KB).
+  - Sayfalar `React.lazy` ve Vite ile gerektiğinde yüklenir.
 
 </details>
+
+---
+
+## Yönetim araçlarını etkinleştirme
+
+### SSH
+
+[İsteğe bağlı Linux sunucu erişimi](docs/host-access.md) ayrı SSH hesabı, systemd ve yönetilen dosya dizini hazırlar. Varsayılan olarak kapalıdır.
+
+Yönetici, açıkça yapılandırılan sunucularda Terminal sekmesinden SSH oturumu açabilir. Her hedefin anahtarı ve sunucu kimliği ayrıdır. Kurulum için [SSH rehberine](docs/ssh.md) bakın.
+
+### Linux
+
+Yöneticiler Sistem sayfasından hedefteki süreçleri, dosya sistemlerini, cron ve systemd zamanlayıcılarını inceleyebilir. Süreç durdurma ve zamanlayıcı denetimi açık izin gerektirir. [Ayarlar](docs/system-tools.md).
+
+### Docker
+
+Docker envanterinde imaj çekme, birim ve ağ oluşturma, ağ bağlantıları ve onaylı silme işlemleri kullanılabilir. Hedef ve yönetici izinleri her işlemde kontrol edilir.
+
+### SQLite
+
+Yedekler bölümünde Hub SQLite anlık kopyaları oluşturulabilir, doğrulanabilir ve geri yükleme için hazırlanabilir. [Kurtarma rehberi](docs/backups.md).
+
+### Otomasyon
+
+Belirli bir hedefe ve konteynere bağlı otomasyonlar zamanlanabilir. Etkinleştirme, elle çalıştırma ve çalışma geçmişi eklendi. [Zamanlama ve geri yükleme](docs/automations.md).
+
+### Dosyalar
+
+Dosya yöneticisi yalnız açıkça tanımlanan özel dizinde çalışır. [Kurulum](docs/files.md).
+
+### Arayüz
+
+Mobil menü, tema, ortak formlar ve yönetici bağlantıları tüm ekranlarda tutarlı hale getirildi.
 
 ---
 
@@ -323,14 +363,14 @@ Corvus, modern kurumsal çatıların ağır konteynerler gerektirdiği yanılgı
 Corvus Mimarisi:
 ┌────────────────────────────────────────────────────────┐
 │               Corvus Web Dashboard                    │
-│   (React 19 + TypeScript + Tailwind v4 + Recharts)    │
+│   (React 19 + TypeScript + Tailwind v4 + daisyUI 5)   │
 │   [Sayfalar: Dashboard, Servisler, Konteynerler,      │
 │     Uptime, Metrikler, Ayarlar, Canlı Durum (/status)] │
 └───────────────────────────┬────────────────────────────┘
                             │ REST API + SSE Akışı (/api/stream/events)
 ┌───────────────────────────▼────────────────────────────┐
 │               Corvus Core Engine                       │
-│       ASP.NET Core Minimal API (.NET 9 Native AOT)     │
+│       ASP.NET Core Minimal API (.NET 10 Native AOT)     │
 ├───────────────────────────┬────────────────────────────┤
 │  Docker REST API Client   │  SQLite + Dapper.AOT       │
 │  (SocketsHttpHandler)     │  (DbUp Migrations 001-006) │
@@ -404,18 +444,75 @@ labels:
 | `GET /api/systems` | Kayıtlı uç sunucuları ve anlık CPU, RAM, Disk metriklerini listeler |
 | `POST /api/systems` | Yeni bir uç sunucu kaydeder ve ajan token'ı üretir |
 | `GET /api/systems/{id}/stream` | **SSE:** 100ms uyarlanabilir yüksek frekanslı canlı telemetri akışı |
-| `GET /agent/connect` | **WSS Tüneli:** Çift yönlü güvenli Corvus Uç Ajan bağlantısı |
-| `GET /api/systemd/services` | Beyaz liste onaylı Linux systemd servislerini listeler |
-| `POST /api/systemd/services/{name}/restart` | Belirtilen systemd servisini yeniden başlatır |
-| `GET /api/systemd/services/{name}/logs` | Canlı systemd journalctl loglarını akıtır |
+| `GET /api/v1/agent/tunnel` | **WSS Tüneli:** Çift yönlü güvenli Corvus Uç Ajan bağlantısı |
+| `GET /api/v1/systems/{id}/docker/inventory/{kind}` | Yönetici için salt okunur imaj, veri birimi veya ağ listesi |
+| `GET /api/containers/{id}/resources` | Hedef konteynerin CPU, bellek, takas ve yeniden başlatma ayarlarını getirir |
+| `PATCH /api/containers/{id}/resources` | Hedef konteynerin belirtilen kaynak ayarlarını değiştirir |
+| `WS /api/containers/{id}/terminal?systemId={target}&shell=auto` | Yöneticiye seçili konteynerde kabuk açar |
+| `GET /api/v1/systems/{id}/capabilities` | Seçilen hedefte erişilebilen araçları ve role uygun eylemleri gösterir |
+| `GET /api/v1/compose/projects/inventory?systemId={id}` | Yöneticilere proje adını, konteyner sayısını ve dosya konumunun tanınıp tanınmadığını gösterir |
+| `GET /api/v1/systems/{id}/systemd` | Servisleri ve güncel durumlarını listeler |
+| `POST /api/v1/systems/{id}/systemd/{unitName}/action` | Servisi `{"action":"restart"}` gibi bir JSON gövdesiyle yönetir |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs` | Son `lines` kaydı getirir (varsayılan 100) |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs/live` | Günlük kayıtlarını ve devam imlecini getirir |
+| `GET /api/compose/{projectName}/file` | YAML, varsa `.env` ve `revision` değerini getirir |
+| `PUT /api/compose/{projectName}/file` | `expectedRevision` ile kaydeder ve yeni sürümü döndürür |
+| `POST /api/compose/{projectName}/deploy` | `If-Match` ile belirtilen kayıtlı sürümü uygular |
 | `GET /api/activity` | Yapılandırılmış denetim izi ve olay zaman tüneli |
+
+### Mobil gezinme ve Panel görünümü
+
+Telefonda alttaki dört kısayolu ve **Diğer** menüsünü kullanın. İşlem yapmadan önce etkin sistem adını kontrol edin. **Panel** görünümünü masaüstünde başlıktan, mobilde **Diğer** menüsünden seçin. Masaüstünde sayfalara sol kenar çubuğundan ulaşabilirsiniz. Aynı görünüm seçicisinden klasik düzene dönebilirsiniz. Tercihiniz bu tarayıcıda saklanır. Oturum açtıysanız masaüstünde başlıktaki çıkış simgesini, mobilde **Diğer → Çıkış Yap** seçeneğini kullanabilirsiniz.
+
+Panel, seçili sistemin son bir saatlik CPU ve RAM geçmişini gösterir. Grafiğe dokunarak veya grafiğe odaklanıp yön tuşlarını kullanarak ölçümleri inceleyin. Docker ve servis listesinde sütun başlığına basarak sıralamayı değiştirin. Bir satırı açarak ayrıntıları görebilirsiniz.
+
+### Seçilen sistemde erişim
+
+Hub için `local-host`, uzak hedef için kayıtlı ajan kimliğini kullanın. Panel Docker envanterine, Compose aracına, systemd'ye ve günlüklere erişimi gösterir. Ajan çevrimdışıysa bağlantıyı kontrol edin. `upgrade_required` görürseniz ajanı güncelleyin. `unavailable` geçerli bir yanıt alınamadığını bildirir. Sunucunun çevrimiçi olması her araca erişilebildiği anlamına gelmez.
+
+**Konteynerler → Compose grupları** görünümünde yöneticiler, mevcut projeleri taşımadan inceleyebilir. Envanterde hedef zorunludur. Dosya yolları, YAML ve ortam değişkenleri yanıta eklenmez. Konumun tanınması yazma iznini garanti etmez. Dosya erişimi, proje sahipliği ve sürüm denetimleri düzenleme sırasında uygulanır. Ajan, izin listesine eklenmeyen dış projeleri yalnızca listeler. İzleme profilinde Docker yazma işlemlerini vekil sunucu engeller. `CORVUS_DOCKER_READ_ONLY=true` Hub'ın panelde bildirdiği Docker eylemlerini sınırlar. Bu ayar tek başına API yazma işlemlerini engellemez.
+
+### Docker envanteri, terminal ve kaynaklar
+
+Konteynerler sayfasında Docker envanterini açın. `images`, `volumes` ve `networks` listelerinden yalnızca seçilen istenir. İmajın ilk etiketi veya kimliği, boyutu ve diğer türlerin sürücüsü gösterilir. Bu görünüm salt okunurdur. Sürücü ayarları, bağlantı yolları ve Docker etiketleri bu API'den dönmez. Sınır tür başına 1024 kayıt ve 8 MiB Docker yanıtıdır.
+
+Uzak terminal ve kaynak yönetimi için Hub kimlik doğrulamasını açın, yönetici olarak oturum açın ve ajanı güncelleyin. İsteklerde 64 karakterli tam konteyner kimliğini ve açık hedefi kullanın. Kaynak isteklerinde `X-System-Id` veya `systemId` geçerlidir. Örneğin `{"cpuCores":0.5}` yalnız CPU sınırını değiştirir. Mevcut RAM ve takas toplamı 0 ise veya yeni RAM sınırı bu toplamı aşıyorsa ikisini birlikte belirtin. Örneğin `{"memoryMb":64,"memorySwapMb":128}` ile 64 MiB RAM ve en fazla 64 MiB ek takas alanı tanımlanır. Mevcut toplam -1 ise takas sınırsızdır. Docker değişikliği doğrulanamazsa yeniden denemeden önce geçerli değerleri okuyun.
+
+Uzak terminal varsayılan olarak kapalıdır. Yalnız güvendiğiniz ajanlarda `CORVUS_ALLOW_TERMINAL=true` kullanın. Ters vekil, özgün `Host` başlığını korumalı ve HTTPS için güvenilir vekil üzerinden `X-Forwarded-Proto` iletmelidir. Tarayıcı aynı kökenden bağlanır. Ajan bağlantısı başına bir terminal, ileti başına 64 KiB ve oturum başına 30 dakika sınırı vardır. Hedef değişimi veya sekmenin gizlenmesi uzak bağlantıyı kapatır. İşlemi bitirmek için bağlantıyı kesmeden önce kabuktan çıkın. Bağlantının kapanması konteynerdeki her sürecin sonlandığını garanti etmez.
+
+### systemd ve günlük erişimi
+
+Hub için `local`, uzak sistem için kayıtlı ajan kimliğini kullanın. Birim adını `nginx.service` gibi tam yazın. Kimlik doğrulaması açıkken oturum açan kullanıcılar servisleri listeleyebilir. Günlükleri okuma, Compose projelerini düzenleme ve `start`, `stop`, `restart`, `enable`, `disable` işlemleri yönetici yetkisi gerektirir.
+
+İlk isteği imleç olmadan `/api/v1/systems/{id}/systemd/{unitName}/logs/live?lines=100` yoluna gönderin. Dönen `cursor` değerini URL için kodlayıp sonraki isteğe sorgu parametresi olarak ekleyin. **Canlı izle** her yanıttan sonra iki saniye bekler ve tekrarlanan kayıtları korur. HTTP 410 önceki kaydın eşleştirilemediğini bildirir. İzlemeyi imleç olmadan yeniden başlatın. Eski ajan 501 döndürürse `/logs` ile son kayıtları okuyup elle yenileyin.
+
+### Uzak Compose
+
+Her istekte `X-System-Id` başlığına veya `systemId` sorgu parametresine ajan kimliğini ya da yerel hedef için `local-host` yazın. Boş veya çelişkili hedefler 400 döndürür. Eski dosya ve dağıtım uç noktalarında ikisi de yoksa yerel Hub seçilir. Başarısız uzak istek yerel Hub'a yönlendirilmez. Hem `/api/compose` hem `/api/v1/compose` kullanılabilir.
+
+Linux ajanı varsayılan olarak kendi çalıştırılabilir dosyasının yanındaki mevcut `stacks/<project>/compose.yaml` projelerini ve varsa `.env` dosyalarını yönetir. Dışarıdaki bir projeyi taşımadan düzenlemek için hedef ajan üzerinde açıkça izin verin. Aşağıdaki örneği yalnızca proje dizinine tam erişim vermek istiyorsanız ajan hizmetine ekleyin.
+
+```yaml
+environment:
+  CORVUS_COMPOSE_PROJECTS: '[{"name":"lab","directory":"/srv/lab","files":["compose.yaml","override.yaml"]}]'
+volumes:
+  - /srv/lab:/srv/lab
+```
+
+Yönetici oturumu zorunludur. İzin, ilk YAML dosyasını ve aynı dizindeki `.env` dosyasını okumayı, oluşturulabilen `.env` dahil değişiklikleri kaydetmeyi ve tüm YAML dosyalarını sırayla uygulamayı kapsar. Tüm dosyalar sürüm denetimine katılır. Docker etiketleri proje adını, çalışma dizinini ve dosya sırasını doğrulamalıdır. En az bir konteyner gerekir. İzin listesinde aynı proje adı veya dizin iki kez kullanılamaz. Hatalı liste yapılandırmayı kapatır.
+
+Yalnız güvendiğiniz, başka kullanıcıların değiştiremediği dizinleri kullanın. Sembolik bağlar, çoklu sabit bağlar, özel dosyalar ve farklı ortam dosyaları reddedilir. Çalışma dizini, YAML içindeki ek başvuruları veya Docker yetkilerini sınırlayan bir güvenlik alanı değildir. Docker ile proje uygulayan yöneticilere makine yönetimi düzeyinde güven gerekir. Aynı projeye tek bir yönetici süreçten yazın. Ayarı yerel Hub'da kullanırsanız yalnızca izin listesindeki projeleri düzenleyebilirsiniz. Hub'da bu ayar yoksa mevcut yerel yol çözümlemesi devam eder.
+
+`expectedRevision` için seçilen düğümden okunan sürümü, `If-Match` için kayıttan dönen yeni sürümü kullanın. 409, sürümün uyuşmadığını veya ajanın projeyi doğrulayamadığını bildirir. Hedefi, proje etiketlerini ve dosyaları kontrol edip yeniden yükleyin. 501, ajanın bu Compose işlemini desteklemediğini bildirir. Düzenlemeden önce ajanı güncelleyin. Çevrimdışı ajan 503 döndürür.
+
+**Çalışma ortamı.** Varsayılan imajlarda gerekli komut satırı araçları ve ana makineye erişim hazır olmayabilir. Seçilen sistemde servis yönetimi için `systemctl` ve sistem veri yoluna erişim, günlükler için `journalctl` ve günlük okuma izni gerekir. Compose uygulamak için Docker erişimi, Compose eklentili Docker CLI ve yazılabilir proje dosyaları gerekir.
 
 ---
 
 ## 🛠️ Kaynak Koddan Geliştirme ve Derleme
 
 ### Gereksinimler
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Node.js 20+](https://nodejs.org/)
 
 ### Projeyi Derleme
@@ -430,20 +527,31 @@ labels:
    cd ../Corvus.Api
    dotnet run
    ```
-3. **Otomatik Testleri Çalıştırma (Toplam 573 Test):**
+
+   Windows’ta Docker Desktop Linux kapsayıcı modundayken backend’i veya Docker gerektiren testleri çalıştırmadan önce PowerShell’de `$env:DOCKER_HOST = 'npipe:////./pipe/dockerDesktopLinuxEngine'` ayarını yapın.
+
+3. **Otomatik Testleri Çalıştırma:**
    ```bash
-   # Backend Testleri (487 başarılı xUnit testi)
+   # Backend Testleri
    dotnet test tests/Corvus.Api.Tests
 
-   # Frontend Testleri (86 başarılı Vitest testi)
+   # Frontend Testleri
    cd src/Corvus.Web && npm test
    ```
 
 ---
 
+### GitHub Actions üzerinden yayın
+
+Depodaki `CORVUS_READY_URL` değişkenini Hub’ın `/api/ready` ile biten HTTPS adresine ayarlayın. `DEPLOY_URL`, `DEPLOY_TOKEN` ve `DEPLOY_PAYLOAD` sırlarını tanımlayın. Yükseltmeden önce tutarlı bir SQLite yedeği alın ve çalışan imajların digest değerlerini kaydedin. Dağıtım servisi Hub’ı `latest` üzerinden çektiği için bu etiket canlı denetimden önce değişir. Ajan etiketi yalnızca Hub beklenen derleme kimliğini döndürdüğünde değişir.
+
+Dağıtım betiği çağrılmadan önce hata oluşursa iş akışı, Hub `latest` etiketi hâlâ bu çalıştırmanın digest değerini gösteriyorsa etiketi geri almayı dener. Çağrıdan sonra SQLite şeması değişmiş olabileceği için zaman aşımı, ret veya ajan hatasında Hub etiketi korunur. Yarım kalan ajan etiketi güncellemesi yalnızca aynı digest koşuluyla geri alınır. İş akışı SQLite şemasını otomatik olarak eski sürüme döndürmez.
+
+Yeniden denemeden önce Actions adım özetindeki önceki digest değerlerini çalışan imajlarla karşılaştırın. Dağıtım durumunu, `/api/ready` yanıtını ve SQLite şemasını kontrol edin. Geri dönüş gerekiyorsa yazma işlemlerini durdurun, mevcut veritabanını saklayın ve eski Hub’ı başlatmadan önce doğrulanmış uyumlu bir yedeği geri yükleyin.
+
 ## 💡 İlham Kaynakları & Teşekkürler (Inspirations & Credits)
 
-Corvus, açık kaynak homelab, konteyner yönetimi ve sistem izleme ekosistemindeki öncü araçların felsefelerinden ilham alarak .NET 9 Native AOT üzerinde tek ve ultra hafif bir komuta merkezi olarak tasarlanmıştır:
+Corvus, açık kaynak homelab, konteyner yönetimi ve sistem izleme ekosistemindeki öncü araçların felsefelerinden ilham alarak .NET 10 Native AOT üzerinde tek ve ultra hafif bir komuta merkezi olarak tasarlanmıştır:
 - [Uptime Kuma](https://github.com/louislam/uptime-kuma) — İzleme mantığı ve durum sayfası felsefesi
 - [Beszel](https://github.com/henrygd/beszel) — Hafif telemetri ve sistem kaynak takibi yaklaşımı
 - [Portainer](https://github.com/portainer/portainer) — Konteyner yaşam döngüsü vizyonu
@@ -456,4 +564,3 @@ Corvus, açık kaynak homelab, konteyner yönetimi ve sistem izleme ekosistemind
 ## 📄 Lisans
 
 Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
-

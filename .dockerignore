@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/bin
+**/obj
+**/TestResults
+src/Corvus.Api/wwwroot
+**/.env
+**/*.db
+**/*.bak
+monitor-data

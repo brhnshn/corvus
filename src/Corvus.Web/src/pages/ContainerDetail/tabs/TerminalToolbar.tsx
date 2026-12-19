@@ -43,11 +43,11 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5">
-          <SquareTerminal className="w-5 h-5 text-indigo-400" />
-          <h2 className="text-base font-bold text-[#eceef6]">
+          <SquareTerminal className="w-5 h-5 text-cloud-200" />
+          <h2 className="text-base font-bold text-text-primary">
             {t('containers.terminalTitle')}
           </h2>
-          <span className="text-xs font-mono text-indigo-300 px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20">
+          <span className="text-xs font-mono text-cloud-200 px-2 py-0.5 rounded-full bg-cloud-200/10 border border-cloud-200/20">
             {containerName}
           </span>
 
@@ -57,7 +57,7 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
               connectionState === 'connected'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                 : connectionState === 'connecting'
-                ? 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30'
+                ? 'bg-cloud-200/15 text-cloud-200 border border-cloud-200/30'
                 : 'bg-red-500/15 text-red-400 border border-red-500/30'
             }`}
           >
@@ -85,7 +85,7 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
           <select
             value={shell}
             onChange={(e) => onShellChange(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-[#eceef6] focus:outline-hidden cursor-pointer font-mono"
+            className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-text-primary focus:outline-hidden cursor-pointer font-mono"
           >
             {SHELL_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -98,7 +98,7 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
           <button
             type="button"
             onClick={onReconnect}
-            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#eceef6] border border-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-text-primary border border-white/10 transition-colors cursor-pointer"
             title={t('containers.terminalReconnect')}
           >
             <RefreshCw className="w-4 h-4" />
@@ -108,7 +108,7 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
           <button
             type="button"
             onClick={onClear}
-            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#eceef6] border border-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-text-primary border border-white/10 transition-colors cursor-pointer"
             title={t('containers.terminalClear')}
           >
             <Trash2 className="w-4 h-4" />
@@ -118,7 +118,7 @@ export const TerminalToolbar: React.FC<TerminalToolbarProps> = ({
           <button
             type="button"
             onClick={onToggleFullscreen}
-            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-[#eceef6] border border-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-text-primary border border-white/10 transition-colors cursor-pointer"
             title={isFullscreen ? t('containers.terminalExitFullscreen') : t('containers.terminalFullscreen')}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}

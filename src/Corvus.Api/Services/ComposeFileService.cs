@@ -1,3 +1,4 @@
+using Corvus.Shared;
 using System.Text;
 using Corvus.Api.Models;
 
@@ -7,7 +8,7 @@ public interface IComposeFileService
 {
     Task<ComposeFileDto> GetComposeFileAsync(string projectName, CancellationToken cancellationToken = default);
     Task<GenericApiResponse> SaveComposeFileAsync(string projectName, SaveComposeFileRequest request, CancellationToken cancellationToken = default);
-    Task<ComposeDeployResult> DeployComposeAsync(string projectName, CancellationToken cancellationToken = default);
+    Task<ComposeDeployResult> DeployComposeAsync(string projectName, CancellationToken cancellationToken = default, string? expectedRevision = null);
 }
 
 public partial class ComposeFileService : IComposeFileService
@@ -15,10 +16,14 @@ public partial class ComposeFileService : IComposeFileService
     private readonly IDockerService _dockerService;
     private readonly ILogger<ComposeFileService> _logger;
 
-    public ComposeFileService(IDockerService dockerService, ILogger<ComposeFileService> logger)
+    private readonly string? _dockerEndpoint;
+
+    public ComposeFileService(IDockerService dockerService, ILogger<ComposeFileService> logger,
+        IConfiguration? configuration = null)
     {
         _dockerService = dockerService;
         _logger = logger;
+        _dockerEndpoint = Docker.DockerEndpoint.ConfiguredValue(configuration);
     }
 
     public async Task<ComposeFileDto> GetComposeFileAsync(string projectName, CancellationToken cancellationToken = default)
@@ -33,8 +38,9 @@ public partial class ComposeFileService : IComposeFileService
             };
         }
 
-        string? resolvedFilePath = await ResolveComposeFilePathAsync(projectName, cancellationToken);
-        if (string.IsNullOrWhiteSpace(resolvedFilePath))
+        var plan = await ResolvePlanAsync(projectName, cancellationToken);
+        var resolvedFilePath = plan?.Files[0];
+        if (plan == null || resolvedFilePath == null)
         {
             return new ComposeFileDto
             {
@@ -46,6 +52,7 @@ public partial class ComposeFileService : IComposeFileService
 
         try
         {
+            using var lease = await EnterPlanAsync(plan, cancellationToken);
             if (!File.Exists(resolvedFilePath))
             {
                 return new ComposeFileDto
@@ -57,29 +64,26 @@ public partial class ComposeFileService : IComposeFileService
                 };
             }
 
+            var revision = plan.Revision();
             string content = await File.ReadAllTextAsync(resolvedFilePath, Encoding.UTF8, cancellationToken);
             var fileInfo = new FileInfo(resolvedFilePath);
 
-            string dir = Path.GetDirectoryName(resolvedFilePath) ?? "";
-            string envPath = Path.Combine(dir, ".env");
-            string? envContent = null;
+            string envPath = plan.Env;
             bool envExists = File.Exists(envPath);
-            if (envExists)
-            {
-                try
-                {
-                    envContent = await File.ReadAllTextAsync(envPath, Encoding.UTF8, cancellationToken);
-                }
-                catch { }
-            }
+            string? envContent = envExists ? await File.ReadAllTextAsync(envPath, Encoding.UTF8, cancellationToken) : null;
+
+            if (plan.Revision() != revision)
+                throw new IOException("Okuma sırasında proje değişti. Yeniden yükleyin.");
 
             return new ComposeFileDto
             {
                 ProjectName = projectName,
-                FilePath = resolvedFilePath,
+                FilePath = plan.Allowed == null ? resolvedFilePath : Path.GetFileName(resolvedFilePath),
+                ComposeFiles = plan.Files.Select(path => Path.GetFileName(path)!).ToArray(),
+                Revision = revision,
                 Content = content,
                 EnvContent = envContent,
-                EnvFilePath = envPath,
+                EnvFilePath = plan.Allowed == null ? envPath : ".env",
                 EnvExists = envExists,
                 LastModified = fileInfo.LastWriteTimeUtc,
                 Exists = true
@@ -93,9 +97,9 @@ public partial class ComposeFileService : IComposeFileService
             return new ComposeFileDto
             {
                 ProjectName = projectName,
-                FilePath = resolvedFilePath,
+                FilePath = plan.Allowed == null ? resolvedFilePath : "",
                 Exists = false,
-                Error = $"Dosya okuma hatası: {ex.Message}"
+                Error = plan.Allowed == null ? $"Dosya okuma hatası: {ex.Message}" : "Proje doğrulanamadı."
             };
         }
     }
@@ -123,41 +127,25 @@ public partial class ComposeFileService : IComposeFileService
             }
         }
 
-        string? resolvedFilePath = await ResolveComposeFilePathAsync(projectName, cancellationToken);
-        if (string.IsNullOrWhiteSpace(resolvedFilePath))
+        var plan = await ResolvePlanAsync(projectName, cancellationToken);
+        var resolvedFilePath = plan?.Files[0];
+        if (plan == null || resolvedFilePath == null)
         {
             return new GenericApiResponse(false, $"'{projectName}' projesine ait compose dosyası yolu çözülemedi.");
         }
 
         try
         {
-            // 1. Güvenlik ve varlık kontrolü
-            if (!File.Exists(resolvedFilePath))
-            {
-                return new GenericApiResponse(false, $"Hedef compose dosyası diskte bulunamadı: {resolvedFilePath}");
-            }
-
-            // 2. Güvenli yedek (.bak) oluşturma
-            string backupPath = $"{resolvedFilePath}.bak";
-            File.Copy(resolvedFilePath, backupPath, overwrite: true);
-            _logger.LogInformation("Compose dosyası yedeği alındı: {BackupPath}", Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(backupPath));
-
-            // 3. Dosyayı güvenle kaydet
-            await File.WriteAllTextAsync(resolvedFilePath, request.Content, Encoding.UTF8, cancellationToken);
-            _logger.LogInformation("Compose dosyası başarıyla güncellendi: {Path}", Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(resolvedFilePath));
-
-            // 3b. Varsa .env dosyasını güvenle kaydet
-            if (request.EnvContent != null)
-            {
-                string dir = Path.GetDirectoryName(resolvedFilePath) ?? "";
-                string envPath = Path.Combine(dir, ".env");
-                if (File.Exists(envPath))
-                {
-                    File.Copy(envPath, $"{envPath}.bak", overwrite: true);
-                }
-                await File.WriteAllTextAsync(envPath, request.EnvContent, Encoding.UTF8, cancellationToken);
-                _logger.LogInformation(".env dosyası kaydedildi: {EnvPath}", Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(envPath));
-            }
+            using var lease = await EnterPlanAsync(plan, cancellationToken);
+            if (plan.Allowed != null && (request.RestartStack ||
+                Encoding.UTF8.GetByteCount(request.Content) + (request.EnvContent == null
+                    ? (File.Exists(plan.Env) ? new FileInfo(plan.Env).Length : 0)
+                    : Encoding.UTF8.GetByteCount(request.EnvContent)) > AllowedComposeProject.MaxBytes))
+                return new GenericApiResponse(false, "Compose dosyası isteği geçersiz.");
+            if (request.ExpectedRevision != plan.Revision())
+                return new GenericApiResponse(false, "Proje değişti. Dosyaları yeniden yükleyin.");
+            await ComposeTransaction.SaveAsync(resolvedFilePath, plan.Env, request.Content, request.EnvContent, cancellationToken);
+            string revision = plan.Revision();
 
             // 4. İsteğe bağlı Stack Container'larını yeniden başlatma
             if (request.RestartStack)
@@ -177,15 +165,15 @@ public partial class ComposeFileService : IComposeFileService
                 }
 
                 _dockerService.InvalidateContainersCache();
-                return new GenericApiResponse(true, $"Compose dosyası kaydedildi (.bak yedeği alındı) ve {restartedCount} konteyner yeniden başlatıldı.");
+                return new GenericApiResponse(restartedCount == projectContainers.Count, $"Compose kaydedildi. {restartedCount}/{projectContainers.Count} konteyner yeniden başlatıldı.") { Revision = revision };
             }
 
-            return new GenericApiResponse(true, "Compose dosyası başarıyla kaydedildi (.bak yedeği oluşturuldu).");
+            return new GenericApiResponse(true, "Compose dosyası başarıyla kaydedildi (.bak yedeği oluşturuldu).") { Revision = revision };
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Compose dosyası kaydedilirken hata oluştu: {Project}", Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(projectName));
-            return new GenericApiResponse(false, $"Dosya kaydedilemedi: {ex.Message}");
+            return new GenericApiResponse(false, plan.Allowed == null ? $"Dosya kaydedilemedi: {ex.Message}" : "Dosya kaydedilemedi.");
         }
     }
 }

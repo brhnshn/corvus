@@ -62,7 +62,11 @@ public class ContainerDiscoveryService : BackgroundService
                             if (prevState == "running" && (currentState == "exited" || currentState == "dead"))
                             {
                                 // Konteyner çalışırken kapandı; manuel durdurma değilse Inspect ile çıkış kodunu doğrula
-                                await CheckAndAlertCrashAsync(c, stoppingToken);
+                                if (!await CheckAndAlertCrashAsync(c, stoppingToken))
+                                {
+                                    // Keep the pending transition for the next successful inspection.
+                                    currentState = prevState;
+                                }
                             }
                         }
                         _previousStates[c.Id] = currentState;
@@ -120,6 +124,8 @@ public class ContainerDiscoveryService : BackgroundService
                         _lastFingerprint = currentFingerprint;
                     }
 
+                    _services.GetService<Corvus.Api.Endpoints.DiscoveryClock>()?.Succeeded();
+
                     // Yerel sunucu (local-host) konteyner önbelleğini Systems Cockpit için ringBuffer'a aktar
                     try
                     {
@@ -144,10 +150,7 @@ public class ContainerDiscoveryService : BackgroundService
                                     UpdatedAt = nowIso
                                 });
                             }
-                            if (ringBuffer.TryGetLatest("local-host", out var latestPt))
-                            {
-                                ringBuffer.Push("local-host", in latestPt, cacheList);
-                            }
+                            ringBuffer.UpdateContainers("local-host", cacheList);
                         }
                     }
                     catch { }
@@ -180,32 +183,33 @@ public class ContainerDiscoveryService : BackgroundService
         _logger.LogInformation("ContainerDiscoveryService durduruldu.");
     }
 
-    private async Task CheckAndAlertCrashAsync(DockerContainerInfo container, CancellationToken ct)
+    private async Task<bool> CheckAndAlertCrashAsync(DockerContainerInfo container, CancellationToken ct)
     {
         try
         {
             if (_docker.IsContainerManuallyStopped(container.Id))
             {
                 _logger.LogInformation("Konteyner kullanıcı tarafından manuel durdurulduğu için çökme alarmı ve auto-heal atlandı: {ContainerId}", container.Id);
-                return;
+                return true;
             }
 
-            if (_dockerClient == null) return;
+            if (_dockerClient == null) return true;
 
             var inspect = await _dockerClient.InspectContainerAsync(container.Id, ct);
-            if (inspect?.State == null) return;
+            if (inspect?.State == null) return false;
+            if (inspect.State.Running || inspect.State.Restarting) return true;
 
             int exitCode = inspect.State.ExitCode;
             // 0 = Normal çıkış, 143 = SIGTERM (standart zarif docker stop)
             if (exitCode == 0 || exitCode == 143)
             {
-                return;
+                return true;
             }
 
             // 137 = SIGKILL; eğer OOMKilled değilse ve hata mesajı yoksa standart docker stop grace-period sonlandırmasıdır
             if (exitCode == 137 && !inspect.State.OOMKilled && string.IsNullOrWhiteSpace(inspect.State.Error))
             {
-                return;
+                return true;
             }
 
             string containerName = container.Names?.FirstOrDefault()?.TrimStart('/') ?? container.Id.Substring(0, Math.Min(12, container.Id.Length));
@@ -215,18 +219,26 @@ public class ContainerDiscoveryService : BackgroundService
 
             using var scope = _services.CreateScope();
             var notif = scope.ServiceProvider.GetRequiredService<INotificationService>();
-            await notif.DispatchContainerCrashAlertAsync(containerName, container.Id, exitCode, error, ct);
+            _ = NotifyCrashAsync(notif, containerName, container.Id, exitCode, error, ct);
 
             var autoHeal = scope.ServiceProvider.GetService<IAutoHealingService>();
             if (autoHeal != null)
             {
                 await autoHeal.TryAutoHealAsync(container, exitCode, ct);
             }
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Konteyner çıkış kodu incelenirken hata: {ContainerId}", container.Id);
+            return false;
         }
+    }
+
+    private async Task NotifyCrashAsync(INotificationService service, string name, string id, int code, string? error, CancellationToken ct)
+    {
+        try { await service.DispatchContainerCrashAlertAsync(name, id, code, error, ct); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Crash notification failed for {ContainerId}", id); }
     }
 
     private static string ComputeFingerprint(List<Service> services, List<string> activeIds)

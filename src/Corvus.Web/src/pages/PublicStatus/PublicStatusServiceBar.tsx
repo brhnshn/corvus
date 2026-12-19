@@ -18,9 +18,9 @@ export function PublicStatusServiceBar({ checks = [], totalSlots = 30 }: PublicS
 
   const getStatusColor = (status?: string | null) => {
     if (!status) return 'bg-white/[0.06] border-white/5 hover:bg-white/10';
-    if (status === 'up' || status === 'healthy') return 'bg-[#34d399] hover:brightness-110 border-[#34d399]/40';
-    if (status === 'degraded') return 'bg-[#fbbf24] hover:brightness-110 border-[#fbbf24]/40';
-    return 'bg-[#f87171] hover:brightness-110 border-[#f87171]/40';
+    if (status === 'up' || status === 'healthy') return 'bg-status-up hover:brightness-110 border-status-up/40';
+    if (status === 'degraded') return 'bg-status-warn hover:brightness-110 border-status-warn/40';
+    return 'bg-status-down hover:brightness-110 border-status-down/40';
   };
 
   const getStatusText = (status?: string | null) => {
@@ -55,30 +55,30 @@ export function PublicStatusServiceBar({ checks = [], totalSlots = 30 }: PublicS
               <div
                 className={`absolute bottom-full mb-2 hidden group-hover:flex flex-col z-30 pointer-events-none whitespace-nowrap ${alignClass}`}
               >
-                <div className="surface text-[#eceef6] text-[11px] rounded-[10px] py-1.5 px-2.5 shadow-xl border border-white/15 flex flex-col gap-0.5 font-mono">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#eceef6]">
+                <div className="surface text-text-primary text-[11px] rounded-[10px] py-1.5 px-2.5 shadow-xl border border-white/15 flex flex-col gap-0.5 font-mono">
+                  <div className="flex items-center gap-1.5 font-semibold text-text-primary">
                     <span
                       className={`w-2 h-2 rounded-full ${
                         !check
-                          ? 'bg-[#9ba0b5]'
+                          ? 'bg-text-secondary'
                           : check.status === 'up' || check.status === 'healthy'
-                          ? 'bg-[#34d399]'
+                          ? 'bg-status-up'
                           : check.status === 'degraded'
-                          ? 'bg-[#fbbf24]'
-                          : 'bg-[#f87171]'
+                          ? 'bg-status-warn'
+                          : 'bg-status-down'
                       }`}
                     />
                     <span>{getStatusText(check?.status)}</span>
                     {check?.responseTimeMs !== undefined && check?.responseTimeMs !== null && (
-                      <span className="text-[#9ba0b5] font-normal ml-1">({check.responseTimeMs} ms)</span>
+                      <span className="text-text-secondary font-normal ml-1">({check.responseTimeMs} ms)</span>
                     )}
                   </div>
                   {check?.checkedAt ? (
-                    <span className="text-[10px] text-[#9ba0b5]">
+                    <span className="text-[10px] text-text-secondary">
                       {new Date(check.checkedAt).toLocaleString()}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-[#9ba0b5]">{t('publicStatus.noData')}</span>
+                    <span className="text-[10px] text-text-secondary">{t('publicStatus.noData')}</span>
                   )}
                 </div>
               </div>
@@ -88,7 +88,7 @@ export function PublicStatusServiceBar({ checks = [], totalSlots = 30 }: PublicS
       </div>
 
       {/* Legend / Timeline labels */}
-      <div className="flex items-center justify-between text-[11px] text-[#9ba0b5] font-mono px-0.5">
+      <div className="flex items-center justify-between text-[11px] text-text-secondary font-mono px-0.5">
         <span>{t('publicStatus.checksAgo', { count: totalSlots })}</span>
         <div className="h-px bg-white/10 flex-1 mx-3" />
         <span>{t('publicStatus.now')}</span>

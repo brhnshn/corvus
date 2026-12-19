@@ -23,8 +23,13 @@ public static class DatabaseMigrator
         var upgrader = DeployChanges.To
             .SqliteDatabase(connectionString)
             .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly())
+            .WithTransactionPerScript()
             .LogToConsole()
             .Build();
+
+        if (upgrader.GetScriptsToExecute().Any(script =>
+                script.Name.EndsWith(".021_metric_windows.sql", StringComparison.Ordinal)))
+            MigrationSnapshot.CaptureExisting(connectionFactory, logger);
 
         var result = upgrader.PerformUpgrade();
 

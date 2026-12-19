@@ -7,6 +7,78 @@
 
 # Corvus — Repository and System Architecture
 
+## How a request reaches the host
+
+```mermaid
+flowchart LR
+  UI[Web] -->|Session| H[Corvus Hub]
+  Client[MCP] -->|Bearer · /mcp| G[Scope + approval]
+  G --> H
+  H -->|Role + target| R[Panel endpoint]
+  H --> DB[(SQLite)]
+  R --> D[Docker API]
+  R --> A[Agent via outbound WSS]
+  R --> T[SSH · corvus-ops]
+  R --> S[SSH · corvus-units]
+  S --> U[systemd + journal]
+  R --> F[Managed files]
+```
+
+Only the optional Linux package creates the two SSH identities. The terminal has no sudo rule. A second identity has a forced command and cannot allocate a terminal. Each target needs explicit systemd opt-in. The managed directory is independent of both keys and of the SQLite volume.
+
+Native Hub and Agent processes use the local tools under their service identity. Set `CORVUS_SYSTEMD_ENABLED=true` only on the intended targets. The Compose overlay sets it for the local Hub.
+
+[AI assistant setup](ai-setup.md) · [Linux](host-access.md) · [MCP](mcp.md) · [First-run guide](first-run.md)
+
+## MCP and panel operations
+
+The [MCP server](mcp.md) maps typed tool arguments to a closed catalog of panel routes. The Hub creates a fresh request context and invokes the registered endpoint with its original filters, owner role and a pinned target. The connection scope is checked before dispatch. Target constraints still apply inside the handler. No arbitrary URL or client-supplied panel headers are forwarded. The management API stays panel-only.
+
+`McpCatalogTests` checks coverage and request types. `tests/Mcp/acceptance.py` checks the actual HTTP flow. The disposable Docker lab verifies target isolation and interactive terminals.
+
+## Management operations and recovery
+
+| Operation | Execution point | Boundary |
+|---|---|---|
+| [Linux](system-tools.md) and [files](files.md) | Selected Hub or Agent | Target namespace and explicitly configured permissions |
+| [SSH](ssh.md) | OpenSSH on the Hub | Separate identity and pinned host key per target |
+| Docker inventory | Target Docker engine | Admin, connectivity and available operations. No forced removal. |
+| [Automation](automations.md) | Hub scheduler and target engine | Fixed system and container IDs. Run a single Hub per database. |
+| [Backups](backups.md) | Local Hub SQLite database | Restore requires a manual restart. Sessions are cleared and schedules paused. |
+
+The mobile shell keeps four shortcuts and More at the bottom. Flat views render 100 containers per page. Compose renders up to 10 groups per page with up to 100 visible rows in each. Group actions include all members in the confirmation list. The API still returns the entire inventory.
+
+The [resource measurement](../tests/Performance/README.md) uses disposable data. Host kernel counters contribute to the telemetry.
+
+## Readiness and deployment
+
+`/api/ready` returns the build identifier when SQLite can start a write transaction, Docker answers a ping and discovery succeeded within two minutes. Otherwise it returns HTTP 503. The admin-only `/api/v1/capabilities` reports local tool availability. Docker HEALTHCHECK tests liveness.
+
+Main builds publish latest and SHA tags. Official releases require a version tag or manual dispatch. Configure the GitHub Actions repository variable `CORVUS_READY_URL` with the Hub HTTPS URL ending in `/api/ready`. Publishing requires this setting. The job sends one deployment request and polls readiness until the unique build identifier matches.
+
+When saving Compose files, send the last read `revision` as `expectedRevision`. Send the quoted revision from the save response as `If-Match` when applying the stack. Reload after a conflict. All declared files are applied in order. The editor updates the first file and the working directory .env file.
+
+
+## Target access and Compose inventory
+
+`GET /api/v1/systems/{id}/capabilities` performs read-only checks directly on the Hub or through the selected agent tunnel. It requests a bounded Docker container listing. Concurrent requests share CLI checks, which can refresh after one minute. The journal check requests only a boot ID from one entry. An empty journal cannot confirm read access.
+
+The connection states are `online`, `offline`, `upgrade_required` and `unavailable`. Only online targets advertise actions. Signed-in users can receive `docker.read` and `systemd.read` when available. Admins can also receive `docker.manage`, `compose.files`, `compose.manage`, `systemd.manage` and `journal.read`. The file editor uses `compose.files`. Applying a stack with `compose.manage` also requires the CLI. The probes never issue Docker or systemd writes. Daemon, filesystem and unit policies still apply at execution time.
+
+`GET /api/v1/compose/projects/inventory` requires admin access and an explicit `X-System-Id` header or `systemId` parameter. The `managed.inventory` RPC evaluates Docker labels on the agent. The Hub uses its own filesystem view for local projects. Only validated project names, container counts and statuses cross the tunnel. A `recognized` location matches the target's checks. The agent reports `external` for projects outside its management scope and `multiple_files` for layered configurations outside the allowlist. Other statuses include `missing_metadata`, `inconsistent`, `unavailable` and `unsupported`. Inventory never acquires a transaction lock, recovers interrupted writes, reads file contents or grants write access. Invalid project names are skipped. More than 2,048 projects returns an error to avoid showing a partial list.
+
+## Remote controls and interface
+
+On Linux, `ComposeProjectPolicy` accepts up to 128 projects with up to 16 YAML files in one directory per project. `CORVUS_COMPOSE_PROJECTS` binds directory and file names. Docker labels corroborate that mapping. The agent and a configured Hub check ownership under the transaction lock before recovery. File type and link count checks require Linux `statx`. The project directory must be trusted. The editor saves only the first YAML file and the adjacent `.env`. Additional files contribute to the revision and apply order.
+
+Remote `docker.terminal` and `docker.resources` require authentication and an admin session. Terminal frames are bound to the target connection and session ID. A replacement connection cannot inherit the previous terminal. After a resource update, the agent checks Docker warnings and reads back the requested values by full container ID. The `inventory.images`, `inventory.volumes` and `inventory.networks` operations return only approved fields.
+
+In the Panel layout, mobile navigation shows four shortcuts, More and the active system at the bottom. Desktop navigation uses the left sidebar. The browser stores `panel` or `classic` under `corvus_layout` in local storage. The selector appears in the desktop header and in More on mobile.
+
+The mobile bar uses the daisyUI 5 Dock component. The More menu uses Radix UI Dialog. Lucide provides the icons. The app serves Inter locally.
+
+Long container lists show the first 100 rows and expand on demand. Automatic list requests pause in hidden tabs.
+
 This document specifies the current file organization, layered architecture, background services, and data flow of Corvus.
 
 ---
@@ -16,7 +88,7 @@ This document specifies the current file organization, layered architecture, bac
 ```
 corvus/
 ├── docker-compose.yml
-├── Dockerfile                    # Multi-stage: Frontend build + .NET 9 AOT build + minimal runtime (apt-get upgrade, HEALTHCHECK)
+├── Dockerfile                    # Multi-stage: Frontend build + .NET 10 AOT build + minimal runtime (apt-get upgrade, HEALTHCHECK)
 ├── Dockerfile.agent              # Minimal distroless container image for Corvus Edge Agent (apt-get upgrade, HEALTHCHECK)
 ├── .trivyignore.yaml             # Path-scoped, justified Trivy ignores (DS-0002: root needed for the Docker socket)
 ├── README.md                     # Project overview and quick start (English)
@@ -28,7 +100,7 @@ corvus/
 ├── LICENSE
 │
 ├── src/
-│   ├── Corvus.Agent/              # Edge Client — Standalone .NET 9 Native AOT Agent (<10 MB RAM)
+│   ├── Corvus.Agent/              # Edge Client — Standalone .NET 10 Native AOT Agent (<10 MB RAM)
 │   │   ├── Program.cs             # Agent entry point, outbound WSS tunnel orchestrator & CLI args
 │   │   ├── Corvus.Agent.csproj    # Native AOT, PublishTrimmed, invariant globalization
 │   │   ├── Models/
@@ -41,7 +113,7 @@ corvus/
 │   │       ├── ProcessOutputReader.cs   # Concurrent stdout/stderr draining with timeout for `docker compose`
 │   │       └── AgentHealth.cs           # `--healthcheck` mode: telemetry heartbeat file, unhealthy after 90 s without a send
 │   │
-│   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 9 Native AOT
+│   ├── Corvus.Api/                # Hub & Backend — ASP.NET Core Minimal API, .NET 10 Native AOT
 │   │   ├── Program.cs             # Application entry point, DI, and Minimal API mapping
 │   │   ├── Corvus.Api.csproj      # Native AOT, Dapper.AOT, SQLite + PostgreSQL, System.GC.ConserveMemory=9
 │   │   ├── Endpoints/             # Resource-oriented Minimal API endpoints (extension methods)
@@ -117,7 +189,7 @@ corvus/
 │   │   │   ├── BackupEvent.cs                # External push backup ping
 │   │   │   ├── User.cs                       # User authentication & RBAC entity (admin, operator, viewer)
 │   │   │   ├── VersionInfo.cs                # Update checker DTO
-│   │   │   └── CorvusJsonSerializerContext.cs # .NET 9 Native AOT JsonSourceGeneration context
+│   │   │   └── CorvusJsonSerializerContext.cs # .NET 10 Native AOT JsonSourceGeneration context
 │   │   ├── Utils/                  # Helper utilities
 │   │   │   ├── SsrfGuard.cs                  # Link-local, Cloud Metadata (169.254.169.254), and DNS Rebinding guard
 │   │   │   ├── StatusCodeMatcher.cs          # HTTP status code pattern matcher (ranges and discrete codes)
@@ -185,7 +257,7 @@ corvus/
 │       │   │   ├── types.ts        # DeepStringify and schema types
 │       │   │   └── index.tsx       # I18nProvider and useI18n hook
 │       │   ├── lib/
-│       │   │   └── motion.ts       # ObsidianUI motion tokens, spring physics, and runtime scale manager
+│       │   │   └── motion.ts       # Kuzgun motion tokens, spring physics, and runtime scale manager
 │       │   ├── utils/              # Modular helper and utility functions
 │       │   │   ├── ansi.ts         # Zero-allocation ANSI escape code sanitizer and HTML span parser
 │       │   │   ├── url.ts          # Service URL formatter, sanitization, and port extraction (extractPort)
@@ -232,7 +304,7 @@ corvus/
 │       │   │   ├── types.ts        # DeepStringify and schema types
 │       │   │   └── index.tsx       # I18nProvider and useI18n hook
 │       │   ├── lib/
-│       │   │   └── motion.ts       # ObsidianUI motion tokens, spring physics, and runtime scale manager
+│       │   │   └── motion.ts       # Kuzgun motion tokens, spring physics, and runtime scale manager
 │       │   ├── utils/              # Modular helper and utility functions
 │       │   │   ├── url.ts          # Service URL formatter, sanitization, and port extraction (extractPort)
 │       │   │   ├── lazyWithRetry.ts # Resilient lazy wrapper retrying and refreshing chunks on new deployments
@@ -251,7 +323,7 @@ corvus/
 │       │   │   │       ├── CommandPaletteResults.tsx
 │       │   │   │       ├── commandItems.ts   # Command registry (> restart, > logs, > switch, > check)
 │       │   │   │       └── types.ts
-│       │   │   ├── ui/                       # ObsidianUI design system primitives
+│       │   │   ├── ui/                       # Kuzgun design system primitives
 │       │   │   │   ├── MotionStage.tsx       # <PageStage> & <MotionItem> 42ms spring stagger wrapper
 │       │   │   │   ├── AnimatedNumber.tsx    # useAnimatedNumber & <AnimatedNumber> RAF cubic-out counter
 │       │   │   │   ├── AnimatedBar.tsx       # 4px spring-filled progress bar
@@ -304,7 +376,7 @@ corvus/
 │       │   │   │   ├── AddServiceModal.tsx   # Service creation modal
 │       │   │   │   └── EditServiceModal.tsx  # Service configuration modal
 │       │   │   ├── Dashboard/
-│       │   │   │   ├── index.tsx             # ObsidianUI Dashboard orchestrator
+│       │   │   │   ├── index.tsx             # Kuzgun Dashboard orchestrator
 │       │   │   │   ├── SystemBanner.tsx      # Natural-language status summary banner
 │       │   │   │   ├── AttentionAlerts.tsx   # Zero-glow attention alerts strip
 │       │   │   │   ├── DashboardKpis.tsx     # 4-card animated KPI row
@@ -442,7 +514,7 @@ Corvus implements a multi-tier optimization architecture to sustain system memor
 3. **Smart Container Discovery Fingerprinting & Inspect Cache:**
    - `ContainerDiscoveryService` caches container environment variables by container ID and image ID (`_inspectCache`), preventing redundant Docker socket `inspect` calls on every polling cycle.
    - `ComputeFingerprint` algorithm hashes active container status and URL strings. When no state change is detected, SQLite write transactions are skipped entirely, eliminating unnecessary disk I/O and log churn.
-4. **.NET 9 Elastic Memory Tuning & Hard GC Bounds:**
+4. **.NET 10 Elastic Memory Tuning & Hard GC Bounds:**
    - `DOTNET_GCConserveMemory=9`: Enforces aggressive decommit of idle virtual memory pages back to the Linux kernel (`madvise`) immediately after traffic bursts subside.
    - `DOTNET_GCHeapHardLimit=0x3000000`: Caps the managed GC heap at 48 MB, ensuring stable operation on constrained VPS instances.
    - `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=65536`: Restricts glibc multi-threaded memory allocation to prevent native heap fragmentation across background threads.
@@ -574,7 +646,7 @@ Corvus incorporates a tag and category grouping system designed for granular wor
 Corvus v1.6.0 introduces a distributed multi-node fleet cockpit (`/systems`), enabling administrators to observe and manage dozens of disparate VPS nodes, bare-metal servers, and remote homelabs from a single Corvus Hub without opening inbound firewall ports.
 
 ### 1. Zero Inbound Ports Topology (Outbound TLS/WSS Tunnels)
-- **Edge Agent (`src/Corvus.Agent`):** A standalone, zero-reflection **.NET 9 Native AOT** binary operating with a deterministic **<10 MB RAM footprint**.
+- **Edge Agent (`src/Corvus.Agent`):** A standalone, zero-reflection **.NET 10 Native AOT** binary operating with a deterministic **<10 MB RAM footprint**.
 - **Outbound Reverse Connection:** The agent initiates an outbound WebSocket (`wss://`) connection to `GET /api/v1/agent/tunnel`. All telemetry streams and bidirectional Docker RPC commands travel across this encrypted tunnel.
 - **Auto-Reconnection with Jitter:** When network interruptions occur, `AgentTunnelClient` reconnects using exponential backoff ($2\text{s} \to 60\text{s}$) with $\pm 500\text{ms}$ random jitter to prevent thundering herd problems against the Hub.
 
@@ -585,7 +657,7 @@ sequenceDiagram
     participant Hub as Corvus Hub (API & Backend)
     participant Ring as TelemetryRingBuffer (RAM)
     participant DB as SQLite / PostgreSQL
-    participant Browser as ObsidianUI Frontend
+    participant Browser as Kuzgun Frontend
 
     Agent->>Hub: Outbound WSS Handshake (Bearer crv_node_live_...)
     Hub->>Hub: Constant-Time Token Validation (SHA-256)
@@ -632,43 +704,29 @@ Corvus v1.6.0 implements multi-tier Role-Based Access Control enforcing least pr
 
 ---
 
-## 🛠️ Visual Docker Compose & Linux Systemd Service Management
+## Compose and systemd management
 
-### 1. In-Browser Visual Compose & .env Editor
-- **Lexical TAB Detection:** YAML specification prohibits tab indentation. `PUT /api/v1/compose/{stackName}` inspects the file payload and rejects TAB characters before write, preventing broken Docker configurations.
-- **Automatic `.bak` Backup:** The backend preserves the existing configuration as `{stackName}.compose.yml.bak` prior to overwriting.
-- **Live Streamed Deploy:** `POST /api/v1/compose/{stackName}/deploy` runs `docker compose up -d` in the stack directory, capturing and streaming execution output line-by-line to the client.
+### Compose editor
 
-### 2. One-Click Image Update (Pull & Recreate)
-- **OCI Digest Comparison:** Inspects the container's deployed image digest against upstream registries (Docker Hub, GHCR, Quay) via lightweight `HEAD` requests.
-- **Atomic Recreate with Rollback:** `POST /api/v1/containers/{id}/recreate` captures container host configuration, network attachments, and volume mounts, pulls the target image tag, stops and renames the existing container, creates the new container, and starts it. If the startup fails, the previous container is instantly restored.
+`PUT /api/v1/compose/{stackName}` checks the revision and indentation. The editor appends `.bak` to each file name when backing up existing files. The Hub rejects projects that declare a different environment file from the default `.env`. The agent supports its own `stacks/<project>/compose.yaml` layout and explicitly allowed directories.
 
-### 3. Linux Systemd Unit & Journalctl Management
-- **Command Injection Defense:** `SystemdServiceClient` enforces strict regex validation (`^[a-zA-Z0-9@_.-]+\.service$`) on all unit names before executing `systemctl` commands.
-- **Full Unit Lifecycle:** Administrators can list system units, inspect active/failed/inactive states, and trigger `start`, `stop`, or `restart`.
-- **Live `journalctl` Streaming:** Displays real-time, filtered log output from the host's systemd journal with lines and unit filtering.
+`POST /api/v1/compose/{stackName}/deploy` applies the saved revision with Compose on the selected target. The client receives output when the operation finishes. Check the target state before retrying if the response is lost.
 
----
+### Image updates
 
-## 🎨 ObsidianUI Design System & Motion Physics Engine
+`POST /api/containers/{id}/recreate` uses the local deployment engine. It checks image and mount information before stopping the previous container. When startup fails, the engine attempts to restore the previous state. If identity or ownership is unclear, it retains the objects for review. Replacement can interrupt service.
 
-Corvus v1.6.0 introduces **ObsidianUI**, a professional, distraction-free design system engineered for high-density observability dashboards:
+### systemd and journals
 
-### 1. Visual Guardrails
-- **Zero Gradients & Zero Glow:** Prohibits `linear-gradient`, `radial-gradient`, and neon `box-shadow` glows. Surfaces rely on crisp 1px hairline borders (`--border-hairline: #222328`) and matte contrast.
-- **Greyish Cloud White Accent:** Uses refined neutral cloud whites (`--cloud-100: #f0f2f4` through `--cloud-500: #666b74`) rather than aggressive purple, indigo, or saturated blue accents.
-- **Tabular Figures:** All metrics, IPs, ports, and percentages use `font-mono` with `tabular-nums` (`font-variant-numeric: tabular-nums`) to prevent text jitter during high-frequency telemetry updates.
+Signed-in users can list available services. Admins can start, stop or restart units on the selected target. The API also supports `enable` and `disable`. Host policy can deny an operation.
 
-### 2. Motion Design Primitives (`src/lib/motion.ts` & `src/components/ui/`)
-- **Spring Deceleration Curve:** Standard animations utilize spring physics (`--ease-spring: cubic-bezier(0.22, 1, 0.36, 1)` and `--ease-out-quart: cubic-bezier(0.16, 1, 0.3, 1)`).
-- **Stagger Physics (`<PageStage>` & `<MotionItem>`):** Route and tab transitions introduce child elements with a 42ms stagger delay (`calc(var(--stagger) * 42ms)`).
-- **Cubic-Out Counter (`<AnimatedNumber>`):** Interpolates numerical changes smoothly over RAF ticks via $1 - (1 - p)^3$ cubic easing.
-- **Gliding Pill Tabs (`<SegmentedTabs>`):** Active selection glides smoothly between pill tabs with spring physics.
-- **Accordion Table Drawers (`<ExpandableTable>`):** Table detail drawers expand smoothly using CSS grid interpolation (`grid-template-rows: 0fr -> 1fr`).
-- **Sonner-Style Stacked Toast (`<Toast>`):** Notifications stack in the bottom-right corner with a 2.8s melting progress bar and optional one-click **Undo** callback.
-- **Motion Speed Multiplier:** Users can toggle global motion scaling in the header (Normal `1x`, Slow-Mo `0.35x`, or Instant `0x`), with full support for system `prefers-reduced-motion`.
+Opening a journal from the unit list requires access to both systemd and the journal. While following a unit, the panel requests new records using the last cursor two seconds after each response. If only journal access is available, admins can query the journal API with a known unit name.
 
 ---
+
+## Kuzgun
+
+The shared dark shell wraps both overview layouts. See the [design system](design-system.md) for tokens, components and responsive behavior.
 
 ## ⚡ Actionable Command Center & Keyboard Fast Actions (Ctrl+K)
 
@@ -731,7 +789,7 @@ Corvus v1.6.10 introduces a self-hosted **Deployment Center** (PaaS-grade contai
 - **Race Condition Prevention:** Multiple webhook invocations or overlapping UI actions on the same container are blocked via fine-grained asynchronous semaphores (`ConcurrentDictionary<string, SemaphoreSlim>`).
 - **Fail-Fast `409 Conflict`:** Any secondary deployment request arriving while a deployment is running immediately yields HTTP 409, rejecting parallel collisions without blocking thread pool resources.
 
-### 2. Fail-Fast Pre-Pull Hard Gate (100% Uptime Guarantee)
+  - **Image preflight.** A failed pull leaves the running container in place.
 - **Zero Premature Termination:** In traditional scripts, running containers are often stopped before the new image is pulled. If the registry fails (401 Unauthorized, 404 Not Found, network timeout), production goes down.
 - **Fail-Fast Verification:** `DockerService.cs` and `DockerImageClient.cs` pull and verify the new image tag **before touching the running container**. If the pull fails, execution stops immediately, leaving the existing service 100% operational with zero downtime.
 
@@ -761,10 +819,14 @@ Corvus v1.6.10 introduces a self-hosted **Deployment Center** (PaaS-grade contai
 ---
 
 ## 💡 Inspirations & Credits
-Corvus is inspired by the architectural philosophies of pioneering open-source homelab, container, and observability tools, re-imagined from the ground up as a single, ultra-lightweight .NET 9 Native AOT command center:
+Corvus is inspired by the architectural philosophies of pioneering open-source homelab, container, and observability tools, re-imagined from the ground up as a single, ultra-lightweight .NET 10 Native AOT command center:
 - [Uptime Kuma](https://github.com/louislam/uptime-kuma) — Health monitoring philosophy and status page concepts
 - [Beszel](https://github.com/henrygd/beszel) — Compact telemetry and system resource metrics approach
 - [Portainer](https://github.com/portainer/portainer) — Container lifecycle management vision
 - [Coolify](https://github.com/coollabsio/coolify) — Self-hosted deployment engine and developer experience ergonomics
 - [Watchtower](https://github.com/containrrr/watchtower) — Automated container update and image polling concepts
 - [Checkmate](https://github.com/bluewave-labs/checkmate) — Incident tracking and modern observability aesthetics
+
+### Optional isolated monitoring profile
+
+The standalone `docker-compose.monitor.yml` runs the Hub as UID/GID 10001 with a read-only root filesystem, a temporary directory and no direct Docker socket. Select an empty, writable directory with `CORVUS_MONITOR_DATA` and align its owner with `CORVUS_UID` and `CORVUS_GID`. The profile binds to loopback. Its separate proxy has host Docker access and must remain on the private network. Container metadata and logs can contain sensitive information. Verify the proxy policy and denial of mutations before relying on this profile. It is an alternative configuration for monitoring, with no shell or container lifecycle operations. A complete database backup may exceed the 64 MiB temporary directory. Keep an independent backup. Do not mount the same database into two Hubs.

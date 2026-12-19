@@ -22,10 +22,10 @@ export const PruneImagesTable: React.FC<PruneImagesTableProps> = ({
 
   if (images.length === 0) {
     return (
-      <div className="p-8 text-center surface border border-white/10 rounded-2xl text-xs text-[#9ba0b5]">
+      <div className="p-8 text-center surface border border-white/10 rounded-2xl text-xs text-text-secondary">
         <Layers className="w-8 h-8 text-emerald-400 mx-auto mb-2 opacity-60" />
-        <p className="font-medium text-[#eceef6]">{t('containers.noPrunableImagesTitle')}</p>
-        <p className="mt-1 text-[11px] text-[#9ba0b5]/80">
+        <p className="font-medium text-text-primary">{t('containers.noPrunableImagesTitle')}</p>
+        <p className="mt-1 text-[11px] text-text-secondary/80">
           {t('containers.noPrunableImagesDesc')}
         </p>
       </div>
@@ -34,23 +34,23 @@ export const PruneImagesTable: React.FC<PruneImagesTableProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs text-[#9ba0b5]">
+      <div className="flex items-center justify-between text-xs text-text-secondary">
         <span className="text-[11px]">
           {images.length} {t('containers.imagesFound')} ({selectedIds.size} {t('containers.selected')})
         </span>
         <button
           type="button"
           onClick={onToggleAll}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-[#eceef6] transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-text-primary transition-colors cursor-pointer"
         >
           {allSelected ? (
             <>
-              <CheckSquare className="w-3.5 h-3.5 text-[#d5d5dc]" />
+              <CheckSquare className="w-3.5 h-3.5 text-cloud-200" />
               <span>{t('containers.deselectAll')}</span>
             </>
           ) : (
             <>
-              <Square className="w-3.5 h-3.5 text-[#9ba0b5]" />
+              <Square className="w-3.5 h-3.5 text-text-secondary" />
               <span>{t('containers.selectAll')}</span>
             </>
           )}
@@ -59,7 +59,7 @@ export const PruneImagesTable: React.FC<PruneImagesTableProps> = ({
 
       <div className="border border-white/10 rounded-2xl overflow-hidden surface max-h-60 overflow-y-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-white/[0.02] text-[#9ba0b5] sticky top-0 border-b border-white/10">
+          <thead className="bg-white/[0.02] text-text-secondary sticky top-0 border-b border-white/10">
             <tr>
               <th className="py-2.5 px-3 w-10"></th>
               <th className="py-2.5 px-3">{t('containers.pruneColImageTag')}</th>
@@ -86,10 +86,10 @@ export const PruneImagesTable: React.FC<PruneImagesTableProps> = ({
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => onToggle(img.id)}
-                      className="rounded border-white/20 bg-white/5 text-[#eceef6] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                      className="rounded border-white/20 bg-white/5 text-text-primary focus:ring-0 focus:ring-offset-0 cursor-pointer"
                     />
                   </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px] text-[#eceef6] truncate max-w-[200px]">
+                  <td className="py-2.5 px-3 font-mono text-[11px] text-text-primary truncate max-w-[200px]">
                     {tagText}
                   </td>
                   <td className="py-2.5 px-3">
@@ -98,7 +98,7 @@ export const PruneImagesTable: React.FC<PruneImagesTableProps> = ({
                         {t('containers.danglingBadge')}
                       </span>
                     ) : (
-                      <span className="inline-block px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[#9ba0b5] text-[10px]">
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-text-secondary text-[10px]">
                         {t('containers.unusedBadge')}
                       </span>
                     )}

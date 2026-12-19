@@ -114,7 +114,7 @@ public record PublicServiceDto(
     string? Category,
     string Status,
     int? SslExpiryDays,
-    double UptimePercentage,
+    double? UptimePercentage,
     List<UptimeCheck> RecentChecks
 );
 
@@ -130,7 +130,8 @@ public record PublicStatusPageDto(
 public record ServerEventDto(
     string EventType,
     string PayloadJson,
-    string Timestamp
+    string Timestamp,
+    long Sequence = 0
 );
 
 public record PushBackupRequest(
@@ -163,7 +164,8 @@ public record ContainerResourcesUpdatedEventPayload(
     [property: JsonPropertyName("cpuCores")] double? CpuCores,
     [property: JsonPropertyName("memoryMb")] long? MemoryMb,
     [property: JsonPropertyName("restartPolicy")] string? RestartPolicy,
-    [property: JsonPropertyName("maximumRetryCount")] int? MaximumRetryCount
+    [property: JsonPropertyName("maximumRetryCount")] int? MaximumRetryCount,
+    [property: JsonPropertyName("systemId")] string? SystemId = null
 );
 
 public record AuthRegisterRequest(
@@ -206,10 +208,12 @@ public record UserDto(
     string CreatedAt
 );
 
-public record GenericApiResponse(
-    bool Success,
-    string? Message
-);
+public record GenericApiResponse(bool Success, string? Message)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("revision")]
+    public string? Revision { get; init; }
+}
 
 public record ContainerLogsDto(
     string ContainerId,
@@ -240,6 +244,14 @@ public record NotificationResult(
     WriteIndented = false,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(Corvus.Api.Services.Backups.SnapshotInfo))]
+[JsonSerializable(typeof(Corvus.Api.Services.Backups.BackupPolicy))]
+[JsonSerializable(typeof(Corvus.Api.Services.Backups.RestoreRequest))]
+[JsonSerializable(typeof(Corvus.Api.Services.Backups.BackupView))]
+[JsonSerializable(typeof(AutomationPage))]
+[JsonSerializable(typeof(AutomationSpec))]
+[JsonSerializable(typeof(AutomationRun))]
+[JsonSerializable(typeof(AutomationChange))]
 [JsonSerializable(typeof(DockerContainerInfo))]
 [JsonSerializable(typeof(List<DockerContainerInfo>))]
 [JsonSerializable(typeof(DockerPortInfo))]
@@ -255,6 +267,7 @@ public record NotificationResult(
 [JsonSerializable(typeof(List<ServiceOverride>))]
 [JsonSerializable(typeof(SystemMetric))]
 [JsonSerializable(typeof(List<SystemMetric>))]
+[JsonSerializable(typeof(UptimeSummary))]
 [JsonSerializable(typeof(UptimeCheck))]
 [JsonSerializable(typeof(List<UptimeCheck>))]
 [JsonSerializable(typeof(BackupEvent))]
@@ -268,6 +281,11 @@ public record NotificationResult(
 [JsonSerializable(typeof(AuthLoginRequest))]
 [JsonSerializable(typeof(AuthRegisterRequest))]
 [JsonSerializable(typeof(ToggleRegistrationRequest))]
+[JsonSerializable(typeof(SetupStatus))]
+[JsonSerializable(typeof(SetupClaim))]
+[JsonSerializable(typeof(SetupUpdate))]
+[JsonSerializable(typeof(SetupComplete))]
+[JsonSerializable(typeof(SetupChecks))]
 [JsonSerializable(typeof(AuthStatusResponse))]
 [JsonSerializable(typeof(ChangePasswordRequest))]
 [JsonSerializable(typeof(CreateUserRequest))]
@@ -275,6 +293,12 @@ public record NotificationResult(
 [JsonSerializable(typeof(UserDto))]
 [JsonSerializable(typeof(List<UserDto>))]
 [JsonSerializable(typeof(GenericApiResponse))]
+[JsonSerializable(typeof(Corvus.Api.Endpoints.DockerAssetInventory))]
+[JsonSerializable(typeof(Corvus.Api.Models.Systems.HostInventory))]
+[JsonSerializable(typeof(Corvus.Api.Models.Systems.HostControl))]
+[JsonSerializable(typeof(Corvus.Shared.DockerAssetCommand))]
+[JsonSerializable(typeof(Corvus.Api.Endpoints.TargetCapabilities))]
+[JsonSerializable(typeof(Corvus.Api.Endpoints.HubCapabilities))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(ContainerLogsDto))]
 [JsonSerializable(typeof(TestNotificationRequest))]
@@ -341,6 +365,7 @@ public record NotificationResult(
 [JsonSerializable(typeof(ContainerImageUpdateInfo))]
 [JsonSerializable(typeof(List<ContainerImageUpdateInfo>))]
 [JsonSerializable(typeof(ContainerImageRecreateRequest))]
+[JsonSerializable(typeof(ComposeInventoryDto))]
 [JsonSerializable(typeof(ComposeFileDto))]
 [JsonSerializable(typeof(SaveComposeFileRequest))]
 [JsonSerializable(typeof(ComposeDeployResult))]

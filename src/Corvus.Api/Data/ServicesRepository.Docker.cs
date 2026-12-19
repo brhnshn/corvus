@@ -14,6 +14,7 @@ public partial class ServicesRepository
             INSERT INTO services (id, source, container_id, system_id, name, description, url, icon, category, health_check_url, status, created_at, updated_at, check_type, port, is_public, is_uptime_enabled, display_order, check_interval, max_retries, retry_interval, timeout_seconds, ignore_tls, accepted_status_codes, http_method, tags)
             VALUES (@Id, 'docker', @ContainerId, @SystemId, @Name, @Description, @Url, @Icon, @Category, @HealthCheckUrl, @Status, @CreatedAt, @UpdatedAt, @CheckType, @Port, @IsPublicInt, @IsUptimeEnabledInt, @DisplayOrder, @CheckInterval, @MaxRetries, @RetryInterval, @TimeoutSeconds, @IgnoreTlsInt, @AcceptedStatusCodes, @HttpMethod, @Tags)
             ON CONFLICT(id) DO UPDATE SET
+                missing_since = NULL,
                 container_id = excluded.container_id,
                 system_id = COALESCE(excluded.system_id, services.system_id, 'local-host'),
                 name = excluded.name,
@@ -89,9 +90,9 @@ public partial class ServicesRepository
             // Docker'dan tamamen kaldırılmış (artık listede olmayan) hayalet container'ları veritabanından sil
             var sql = @"
                 DELETE FROM services 
-                WHERE source = 'docker' AND container_id NOT IN @activeContainerIds";
+                WHERE source = 'docker' AND container_id NOT IN (SELECT value FROM json_each(@activeContainerIds))";
 
-            await conn.ExecuteAsync(sql, new { activeContainerIds });
+            await conn.ExecuteAsync(sql, new { activeContainerIds = SqliteRows.Ids(activeContainerIds) });
         }
     }
 
@@ -112,17 +113,13 @@ public partial class ServicesRepository
 
         await MoveUptimeHistoryAsync(conn, tx, moved);
 
-        if (activeContainerIds.Count == 0)
-        {
-            await conn.ExecuteAsync("DELETE FROM services WHERE source = 'docker' AND (system_id = @targetSystemId OR (@targetSystemId = 'local-host' AND (system_id IS NULL OR system_id = '')))", new { targetSystemId }, transaction: tx);
-        }
-        else
-        {
-            await conn.ExecuteAsync(
-                "DELETE FROM services WHERE source = 'docker' AND (system_id = @targetSystemId OR (@targetSystemId = 'local-host' AND (system_id IS NULL OR system_id = ''))) AND container_id NOT IN @activeContainerIds",
-                new { targetSystemId, activeContainerIds },
-                tx);
-        }
+        // Hide missing services immediately, but keep the FK parent during a multi-tick recreate.
+        await conn.ExecuteAsync("""
+            UPDATE services SET missing_since = @now
+            WHERE source = 'docker' AND missing_since IS NULL
+              AND (system_id = @targetSystemId OR (@targetSystemId = 'local-host' AND (system_id IS NULL OR system_id = '')))
+              AND container_id NOT IN (SELECT value FROM json_each(@activeContainerIds))
+            """, new { targetSystemId, activeContainerIds = SqliteRows.Ids(activeContainerIds), now = DateTime.UtcNow.ToString("o") }, tx);
 
         tx.Commit();
     }

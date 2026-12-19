@@ -42,6 +42,16 @@ export function getPageTitle(
       return t('nav.activity') || 'Activity';
     case 'settings':
       return t('nav.settings') || 'Settings';
+    case 'terminal':
+      return t('nav.terminal');
+    case 'system':
+      return t('nav.system');
+    case 'backups':
+      return t('nav.backups');
+    case 'automation':
+      return t('nav.automation');
+    case 'files':
+      return t('nav.files');
     case 'profile':
       return t('nav.profile') || 'Profile';
     default:

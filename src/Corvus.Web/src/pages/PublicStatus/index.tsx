@@ -60,35 +60,35 @@ export default function PublicStatus() {
       return {
         title: t('publicStatus.noServicesTitle'),
         desc: t('publicStatus.noServicesDesc'),
-        borderColor: 'border-[#f87171]/30',
-        textColor: 'text-[#f87171]',
-        icon: <AlertTriangle className="w-7 h-7 text-[#f87171]" />
+        borderColor: 'border-status-down/30',
+        textColor: 'text-status-down',
+        icon: <AlertTriangle className="w-7 h-7 text-status-down" />
       };
     }
     if (data.systemStatus === 'all_operational') {
       return {
         title: t('publicStatus.allOperationalTitle'),
         desc: t('publicStatus.allOperationalDesc'),
-        borderColor: 'border-[#34d399]/30',
-        textColor: 'text-[#34d399]',
-        icon: <CheckCircle2 className="w-7 h-7 text-[#34d399]" />
+        borderColor: 'border-status-up/30',
+        textColor: 'text-status-up',
+        icon: <CheckCircle2 className="w-7 h-7 text-status-up" />
       };
     }
     if (data.systemStatus === 'some_degraded') {
       return {
         title: t('publicStatus.degradedTitle'),
         desc: t('publicStatus.degradedDesc'),
-        borderColor: 'border-[#fbbf24]/30',
-        textColor: 'text-[#fbbf24]',
-        icon: <AlertTriangle className="w-7 h-7 text-[#fbbf24]" />
+        borderColor: 'border-status-warn/30',
+        textColor: 'text-status-warn',
+        icon: <AlertTriangle className="w-7 h-7 text-status-warn" />
       };
     }
     return {
       title: t('publicStatus.outageTitle'),
       desc: t('publicStatus.outageDesc'),
-      borderColor: 'border-[#f87171]/30',
-      textColor: 'text-[#f87171]',
-      icon: <XCircle className="w-7 h-7 text-[#f87171]" />
+      borderColor: 'border-status-down/30',
+      textColor: 'text-status-down',
+      icon: <XCircle className="w-7 h-7 text-status-down" />
     };
   };
 
@@ -99,7 +99,7 @@ export default function PublicStatus() {
   const statusHeader = getSystemStatusHeader();
 
   return (
-    <div className="min-h-screen bg-[#0d0e15] text-[#eceef6] flex flex-col items-center py-8 px-4 sm:px-6 selection:bg-white/20 animate-rv">
+    <div className="h-dvh overflow-y-auto bg-bg-canvas text-text-primary flex flex-col items-center py-8 px-4 sm:px-6 selection:bg-white/20 animate-rv">
       <div className="w-full max-w-4xl space-y-6">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-white/10 pb-5">
@@ -113,21 +113,21 @@ export default function PublicStatus() {
               }}
             />
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#eceef6] flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary flex items-center gap-2">
                 <span>{t('publicStatus.title')}</span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-[10px] bg-white/[0.07] border border-white/10 text-[#d5d5dc] font-semibold">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-[10px] bg-white/[0.07] border border-white/10 text-cloud-200 font-semibold">
                   {t('publicStatus.badge')}
                 </span>
               </h1>
-              <p className="text-xs text-[#9ba0b5] mt-0.5">
+              <p className="text-xs text-text-secondary mt-0.5">
                 {t('publicStatus.subtitle')}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2.5 text-xs text-[#9ba0b5] flex-wrap justify-end">
+          <div className="flex items-center gap-2.5 text-xs text-text-secondary flex-wrap justify-end">
             <LanguageSwitch variant="compact" />
             <span className="flex items-center gap-1.5 font-mono text-[11px]">
-              <Clock className="w-3.5 h-3.5 text-[#9ba0b5]" />
+              <Clock className="w-3.5 h-3.5 text-text-secondary" />
               {t('publicStatus.lastUpdate', { time: lastUpdated.toLocaleTimeString() })}
             </span>
             <Button
@@ -141,7 +141,7 @@ export default function PublicStatus() {
             </Button>
             <a
               href="/"
-              className="px-3 py-1.5 rounded-[12px] bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-[#eceef6] transition-colors text-xs font-semibold"
+              className="px-3 py-1.5 rounded-[12px] bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-text-primary transition-colors text-xs font-semibold"
             >
               {t('publicStatus.adminPanelBtn')}
             </a>
@@ -157,8 +157,8 @@ export default function PublicStatus() {
               {statusHeader.icon}
             </div>
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-[#eceef6]">{statusHeader.title}</h2>
-              <p className="text-xs sm:text-sm mt-1 text-[#9ba0b5] leading-relaxed">{statusHeader.desc}</p>
+              <h2 className="text-lg sm:text-xl font-bold text-text-primary">{statusHeader.title}</h2>
+              <p className="text-xs sm:text-sm mt-1 text-text-secondary leading-relaxed">{statusHeader.desc}</p>
             </div>
           </div>
         )}
@@ -170,15 +170,15 @@ export default function PublicStatus() {
 
         {/* Loading State */}
         {loading && !data && (
-          <div className="text-center py-20 text-[#9ba0b5] flex flex-col items-center gap-3">
-            <RefreshCw className="w-7 h-7 animate-spin text-[#d5d5dc]" />
+          <div className="text-center py-20 text-text-secondary flex flex-col items-center gap-3">
+            <RefreshCw className="w-7 h-7 animate-spin text-cloud-200" />
             <p className="text-xs font-mono">{t('common.loading')}</p>
           </div>
         )}
 
         {/* Error State */}
         {error && (
-          <div className="p-4 rounded-[14px] bg-[#f87171]/15 border border-[#f87171]/30 text-[#f87171] text-xs">
+          <div className="p-4 rounded-[14px] bg-status-down/15 border border-status-down/30 text-status-down text-xs">
             {error}
           </div>
         )}
@@ -187,16 +187,16 @@ export default function PublicStatus() {
         {data && (
           <div className="space-y-4">
             <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-mono font-bold tracking-wider text-[#9ba0b5] uppercase">
+              <h3 className="text-xs font-mono font-bold tracking-wider text-text-secondary uppercase">
                 {t('publicStatus.monitoredServices', { count: data.services.length })}
               </h3>
             </div>
 
             {data.services.length === 0 ? (
-              <div className="p-8 rounded-[20px] border border-[#f87171]/30 surface text-center text-[#f87171] text-sm space-y-2">
-                <AlertTriangle className="w-8 h-8 text-[#f87171] mx-auto" />
-                <p className="font-semibold text-[#eceef6]">{t('publicStatus.noServicesTitle')}</p>
-                <p className="text-xs text-[#9ba0b5]">{t('publicStatus.noServicesDesc')}</p>
+              <div className="p-8 rounded-[20px] border border-status-down/30 surface text-center text-status-down text-sm space-y-2">
+                <AlertTriangle className="w-8 h-8 text-status-down mx-auto" />
+                <p className="font-semibold text-text-primary">{t('publicStatus.noServicesTitle')}</p>
+                <p className="text-xs text-text-secondary">{t('publicStatus.noServicesDesc')}</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -213,7 +213,7 @@ export default function PublicStatus() {
         )}
 
         {/* Footer */}
-        <div className="pt-6 border-t border-white/10 text-center text-xs text-[#9ba0b5]/80 font-mono">
+        <div className="pt-6 border-t border-white/10 text-center text-xs text-text-secondary/80 font-mono">
           <p>{t('publicStatus.footerText')}</p>
         </div>
       </div>

@@ -1,0 +1,34 @@
+.cv-field-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.cv-control-panel {
+  min-width: 0;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.cv-file-picker { position: relative; overflow: hidden; }
+.cv-file-picker:focus-within { outline: 2px solid var(--action); outline-offset: 2px; }
+.cv-file-picker:has(input:disabled) { opacity: .58; cursor: not-allowed; }
+.cv-filter { position: relative; min-width: 0; flex: 1; }
+.cv-filter > svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.cv-filter .cv-field { width: 100%; padding-left: 34px; }
+.cv-inventory .table th { position: sticky; top: 0; z-index: 1; }
+.cv-inventory .table td { overflow-wrap: anywhere; }
+.cv-inventory .table tbody tr:hover td { background: var(--bg-subtle); }
+.cv-inventory progress { width: 100%; height: 6px; accent-color: var(--action); }
+@media (max-width: 767px) {
+  .cv-inventory .table :is(td, th) { padding: 8px 5px; }
+}

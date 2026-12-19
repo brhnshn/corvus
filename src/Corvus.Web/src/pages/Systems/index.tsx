@@ -114,7 +114,7 @@ export const SystemsPage: React.FC<SystemsPageProps> = ({
     <PageStage className="space-y-6">
       {/* ObsidianUI Sistem Kartı */}
       <MotionItem staggerIndex={0}>
-        <section className="card p-6 sm:p-7 space-y-6">
+        <section className="space-y-5">
           {/* Başlık & Araçlar (Header & Tools) */}
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
             <div>

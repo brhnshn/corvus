@@ -1,13 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  MoreVertical, 
-  Pencil, 
-  Pause, 
-  Play, 
-  Copy, 
-  Trash2, 
-  Check 
+import {
+  MoreVertical,
+  Pencil,
+  Pause,
+  Play,
+  Copy,
+  Trash2,
+  Check
 } from 'lucide-react';
 import type { SystemSummaryDto } from '../../types';
 import { useI18n } from '../../i18n';
@@ -40,8 +40,8 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
     const spaceBelow = window.innerHeight - rect.bottom;
     const shouldOpenUp = spaceBelow < menuHeight && rect.top > menuHeight;
 
-    const top = shouldOpenUp 
-      ? Math.max(8, rect.top - menuHeight - 6) 
+    const top = shouldOpenUp
+      ? Math.max(8, rect.top - menuHeight - 6)
       : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
     const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
 
@@ -64,9 +64,9 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
     const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node;
       if (
-        menuRef.current && 
-        !menuRef.current.contains(target) && 
-        buttonRef.current && 
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        buttonRef.current &&
         !buttonRef.current.contains(target)
       ) {
         setIsOpen(false);
@@ -122,9 +122,9 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
         title={t('systems.actions.more')}
         className={`
           p-1.5 rounded-xl transition-all cursor-pointer
-          ${isOpen 
-            ? 'bg-white/15 text-[#eceef6]' 
-            : 'text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] active:scale-95'
+          ${isOpen
+            ? 'bg-white/15 text-text-primary'
+            : 'text-text-secondary hover:text-text-primary hover:bg-white/[0.08] active:scale-95'
           }
         `}
       >
@@ -132,10 +132,10 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
       </button>
 
       {isOpen && coords && createPortal(
-        <div 
+        <div
           ref={menuRef}
           style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
-          className="fixed w-48 rounded-2xl border border-white/10 bg-[#161824] shadow-2xl backdrop-blur-xl p-1.5 z-[9999] animate-modal-card select-none"
+          className="fixed w-48 rounded-2xl border border-white/10 bg-bg-subtle shadow-2xl backdrop-blur-xl p-1.5 z-[9999] animate-modal-card select-none"
           role="menu"
           onClick={(e) => e.stopPropagation()}
         >
@@ -147,10 +147,10 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
               setIsOpen(false);
               onEdit(system);
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
             role="menuitem"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#9ba0b5]" />
+            <Pencil className="w-3.5 h-3.5 text-text-secondary" />
             <span>{t('systems.actions.edit')}</span>
           </button>
 
@@ -163,7 +163,7 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
                 setIsOpen(false);
                 onTogglePause(system);
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
               role="menuitem"
             >
               {isPaused ? (
@@ -184,11 +184,11 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
           <button
             type="button"
             onClick={(e) => handleCopy(system.name, 'name', e)}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
             role="menuitem"
           >
             <div className="flex items-center gap-2.5">
-              <Copy className="w-3.5 h-3.5 text-[#9ba0b5]" />
+              <Copy className="w-3.5 h-3.5 text-text-secondary" />
               <span>{t('systems.actions.copyName')}</span>
             </div>
             {copiedType === 'name' && (
@@ -200,11 +200,11 @@ export const SystemActionMenu: React.FC<SystemActionMenuProps> = ({
           <button
             type="button"
             onClick={(e) => handleCopy(hostValue, 'host', e)}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer text-left"
             role="menuitem"
           >
             <div className="flex items-center gap-2.5">
-              <Copy className="w-3.5 h-3.5 text-[#9ba0b5]" />
+              <Copy className="w-3.5 h-3.5 text-text-secondary" />
               <span>{t('systems.actions.copyHost')}</span>
             </div>
             {copiedType === 'host' && (

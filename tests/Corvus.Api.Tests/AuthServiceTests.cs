@@ -188,17 +188,17 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public void SessionToken_LifeCycle_Works()
+    public async Task SessionToken_LifeCycle_Works()
     {
         var authService = CreateService();
-        string token = authService.GenerateSessionToken("testuser");
+        string token = await authService.GenerateSessionTokenAsync("testuser");
 
-        var (isValid, user) = authService.ValidateSessionToken(token);
+        var (isValid, user) = await authService.ValidateSessionTokenAsync(token);
         Assert.True(isValid);
         Assert.Equal("testuser", user);
 
-        authService.InvalidateSessionToken(token);
-        var (isInvalidAfter, _) = authService.ValidateSessionToken(token);
+        await authService.InvalidateSessionTokenAsync(token);
+        var (isInvalidAfter, _) = await authService.ValidateSessionTokenAsync(token);
         Assert.False(isInvalidAfter);
     }
 
@@ -347,7 +347,7 @@ public class AuthServiceTests
         var authService = CreateService();
         var filter = new CorvusAuthFilter(authService);
 
-        string token = authService.GenerateSessionToken("admin");
+        string token = await authService.GenerateSessionTokenAsync("admin");
 
         var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         httpContext.Request.Headers["Cookie"] = $"corvus_session={token}";
@@ -467,7 +467,7 @@ public class AuthServiceTests
         var authService = CreateService(userRepo: userRepo);
 
         var defaultAdminRole = await authService.GetUserRoleAsync("admin");
-        Assert.Equal("admin", defaultAdminRole);
+        Assert.Equal("viewer", defaultAdminRole);
 
         await authService.CreateUserAsync("firstadmin", "pass1234", "admin");
         var unknownRole = await authService.GetUserRoleAsync("stranger");
@@ -530,7 +530,7 @@ public class AuthServiceTests
         await authService.CreateUserAsync("readonlyuser", "pass1234", "viewer");
 
         var filter = new CorvusAuthFilter(authService);
-        string token = authService.GenerateSessionToken("readonlyuser");
+        string token = await authService.GenerateSessionTokenAsync("readonlyuser");
 
         var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         httpContext.Request.Headers["Cookie"] = $"corvus_session={token}";
@@ -567,7 +567,7 @@ public class AuthServiceTests
         await authService.CreateUserAsync("superadmin", "pass1234", "admin");
 
         var filter = new CorvusAuthFilter(authService);
-        string token = authService.GenerateSessionToken("superadmin");
+        string token = await authService.GenerateSessionTokenAsync("superadmin");
 
         var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         httpContext.Request.Headers["Cookie"] = $"corvus_session={token}";
@@ -616,7 +616,7 @@ public class AuthServiceTests
         await userRepo.CreateAsync(new User { Id = "u-anon", Username = "anonymous", PasswordHash = PasswordHasher.Hash("anonPass1"), Role = "viewer", CreatedAt = "2026-01-01T00:00:00Z" });
         var authService = CreateService(userRepo: userRepo);
         var filter = new CorvusAuthFilter(authService);
-        string token = authService.GenerateSessionToken("anonymous");
+        string token = await authService.GenerateSessionTokenAsync("anonymous");
 
         var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         httpContext.Request.Headers["Cookie"] = $"corvus_session={token}";

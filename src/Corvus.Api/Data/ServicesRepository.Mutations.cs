@@ -81,12 +81,14 @@ public partial class ServicesRepository
         return service;
     }
 
-    public async Task<Service?> UpdateAsync(string id, UpdateServiceRequest request)
+    public async Task<Service?> UpdateAsync(string id, UpdateServiceRequest request, string? owner = null)
     {
-        var existing = await GetByIdAsync(id);
+        using var conn = (Microsoft.Data.Sqlite.SqliteConnection)_db.CreateConnection();
+        // Lock before resolving ownership and keep override writes in the same transaction.
+        using var tx = conn.BeginTransaction();
+        var existing = await FindServiceAsync(conn, tx, id, owner);
         if (existing == null) return null;
 
-        using var conn = _db.CreateConnection();
         string now = DateTime.UtcNow.ToString("o");
         int isPublicInt = (request.IsPublic ?? existing.IsPublic) ? 1 : 0;
         int isUptimeEnabledInt = (request.IsUptimeEnabled ?? existing.IsUptimeEnabled) ? 1 : 0;
@@ -134,8 +136,8 @@ public partial class ServicesRepository
             httpMethod,
             expectedBody,
             tagsSerialized,
-            id 
-        });
+            id
+        }, tx);
 
         if (existing.Source == "docker")
         {
@@ -190,10 +192,12 @@ public partial class ServicesRepository
                 httpMethod,
                 expectedBody,
                 tagsSerialized
-            });
+            }, tx);
         }
 
-        return await GetByIdAsync(id);
+        var result = await FindServiceAsync(conn, tx, id, owner);
+        tx.Commit();
+        return result;
     }
 
     public async Task ReorderAsync(List<string> orderedServiceIds)
@@ -214,21 +218,25 @@ public partial class ServicesRepository
             new { sslExpiryDays, sslIssuer, serviceId });
     }
 
-    public async Task<bool> DeleteAsync(string id)
+    public async Task<bool> DeleteAsync(string id, string? owner = null)
     {
-        var existing = await GetByIdAsync(id);
+        using var conn = (Microsoft.Data.Sqlite.SqliteConnection)_db.CreateConnection();
+        // Lock before resolving ownership and keep override writes in the same transaction.
+        using var tx = conn.BeginTransaction();
+        var existing = await FindServiceAsync(conn, tx, id, owner);
         if (existing == null) return false;
 
-        using var conn = _db.CreateConnection();
         if (existing.Source == "manual")
         {
-            int count = await conn.ExecuteAsync("DELETE FROM services WHERE id = @id", new { id });
+            int count = await conn.ExecuteAsync("DELETE FROM services WHERE id = @id", new { id }, tx);
+            tx.Commit();
             return count > 0;
         }
         else if (!string.IsNullOrEmpty(existing.ContainerId))
         {
             // Docker servisi silinmez, override'ı temizlenir
-            await conn.ExecuteAsync("DELETE FROM service_overrides WHERE container_id = @ContainerId", new { existing.ContainerId });
+            await conn.ExecuteAsync("DELETE FROM service_overrides WHERE container_id = @ContainerId", new { existing.ContainerId }, tx);
+            tx.Commit();
             return true;
         }
 

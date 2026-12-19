@@ -33,11 +33,11 @@ export function PublicStatusCategoryGroup({
         className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.04] transition-colors text-left cursor-pointer border-b border-white/10"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <Layers className="w-4 h-4 text-[#d5d5dc] shrink-0" />
-          <h3 className="font-semibold text-[#eceef6] text-sm tracking-tight truncate">
+          <Layers className="w-4 h-4 text-cloud-200 shrink-0" />
+          <h3 className="font-semibold text-text-primary text-sm tracking-tight truncate">
             {category}
           </h3>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-[8px] bg-white/[0.06] border border-white/10 text-[#9ba0b5] font-medium">
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-[8px] bg-white/[0.06] border border-white/10 text-text-secondary font-medium">
             {services.length}
           </span>
         </div>
@@ -51,7 +51,7 @@ export function PublicStatusCategoryGroup({
           )}
 
           <ChevronDown
-            className={`w-4 h-4 text-[#9ba0b5] transition-transform duration-200 ${
+            className={`w-4 h-4 text-text-secondary transition-transform duration-200 ${
               isOpen ? 'rotate-180' : ''
             }`}
           />

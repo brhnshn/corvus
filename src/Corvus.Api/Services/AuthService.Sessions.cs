@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 namespace Corvus.Api.Services;
 
 // Oturum belirteci yaşam döngüsü (RAM önbelleği + SQLite kalıcılığı) ve ters proxy başlık doğrulaması
+public sealed class SessionStoreException() : Exception("Session storage unavailable.");
+
 public partial class AuthService
 {
     public static void CleanExpiredSessions()
@@ -18,87 +20,57 @@ public partial class AuthService
         }
     }
 
-    public string GenerateSessionToken(string username)
+    // SQLite is authoritative whenever a repository is configured. Never repopulate
+    // a process cache from a read racing a committed logout.
+    public async Task<string> GenerateSessionTokenAsync(string username)
     {
-        // Periyodik bayat oturum temizliği (bellek sızıntısı koruması)
-        CleanExpiredSessions();
-
-        byte[] bytes = new byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        string token = Convert.ToHexString(bytes);
+        string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var expiresAt = DateTime.UtcNow.AddDays(7);
-        ActiveSessions[token] = new SessionItem(username, expiresAt);
-
-        if (_sessionRepo != null)
+        if (_sessionRepo == null)
         {
-            try
-            {
-                _ = _sessionRepo.CreateSessionAsync(token, username, expiresAt);
-            }
-            catch { }
+            CleanExpiredSessions();
+            ActiveSessions[token] = new SessionItem(username, expiresAt);
         }
-
+        else
+        {
+            try { await _sessionRepo.CreateSessionAsync(token, username, expiresAt); }
+            catch (Exception) { throw new SessionStoreException(); }
+        }
         return token;
     }
 
-    public (bool IsValid, string? Username) ValidateSessionToken(string? token)
+    public async Task<(bool IsValid, string? Username)> ValidateSessionTokenAsync(string? token)
     {
         if (!_authEnabled) return (true, "anonymous");
         if (string.IsNullOrWhiteSpace(token)) return (false, null);
-
-        var now = DateTime.UtcNow;
-
-        // 1. Fast-Path: In-memory cache kontrolü
-        if (ActiveSessions.TryGetValue(token, out var session))
+        if (_sessionRepo == null)
         {
-            if (now < session.ExpiresAt)
-            {
+            if (ActiveSessions.TryGetValue(token, out var session) && DateTime.UtcNow < session.ExpiresAt)
                 return (true, session.Username);
-            }
-
-            // Süresi dolmuş oturumu bellekten temizle
             ActiveSessions.TryRemove(token, out _);
-            if (_sessionRepo != null)
-            {
-                try { _ = _sessionRepo.DeleteSessionAsync(token); } catch { }
-            }
             return (false, null);
         }
 
-        // 2. Durability Fallback: Konteyner yeniden başladıysa SQLite tablosundan doğrula ve RAM'i hydrate et
-        if (_sessionRepo != null)
+        try
         {
-            try
-            {
-                var (exists, username, expiresAt) = _sessionRepo.GetSessionAsync(token).GetAwaiter().GetResult();
-                if (exists && username != null)
-                {
-                    if (now < expiresAt)
-                    {
-                        ActiveSessions[token] = new SessionItem(username, expiresAt);
-                        return (true, username);
-                    }
-
-                    // Süresi dolmuş oturumu SQLite'tan sil
-                    try { _ = _sessionRepo.DeleteSessionAsync(token); } catch { }
-                }
-            }
-            catch { }
+            var (exists, username, expiresAt) = await _sessionRepo.GetSessionAsync(token);
+            if (exists && username != null && DateTime.UtcNow < expiresAt)
+                return (true, username);
+            if (exists) await _sessionRepo.DeleteSessionAsync(token);
+            return (false, null);
         }
-
-        return (false, null);
+        catch (Exception) { throw new SessionStoreException(); }
     }
 
-    public void InvalidateSessionToken(string? token)
+    public async Task InvalidateSessionTokenAsync(string? token)
     {
-        if (!string.IsNullOrWhiteSpace(token))
+        if (string.IsNullOrWhiteSpace(token)) return;
+        if (_sessionRepo != null)
         {
-            ActiveSessions.TryRemove(token, out _);
-            if (_sessionRepo != null)
-            {
-                try { _ = _sessionRepo.DeleteSessionAsync(token); } catch { }
-            }
+            try { await _sessionRepo.DeleteSessionAsync(token); }
+            catch (Exception) { throw new SessionStoreException(); }
         }
+        ActiveSessions.TryRemove(token, out _);
     }
 
     public string? CheckProxyAuthHeader(IHeaderDictionary headers, IPAddress? remoteIp = null)

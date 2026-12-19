@@ -1,6 +1,5 @@
 using Corvus.Api.Data;
 using Corvus.Api.Models;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -18,14 +17,7 @@ public class ActivityLogRepositoryTests
             TempDir = Path.Combine(Path.GetTempPath(), "corvus_activity_test_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(TempDir);
 
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Database:DataDir"] = TempDir
-                })
-                .Build();
-
-            DbFactory = new DbConnectionFactory(config);
+            DbFactory = new TemporaryDatabase(Path.Combine(TempDir, "corvus.db"));
             DatabaseMigrator.Migrate(DbFactory, NullLogger.Instance);
         }
 
@@ -40,6 +32,61 @@ public class ActivityLogRepositoryTests
             }
             catch { }
         }
+    }
+
+    [Fact]
+    public async Task BatchRollsBackOnConstraintFailureAndReplayIsIdempotent()
+    {
+        using var scope = new TempDbScope();
+        var repo = new ActivityLogRepository(scope.DbFactory);
+        var first = new ActivityLogEntry { ActionType = "start", TargetResource = "lab-a" };
+        var second = new ActivityLogEntry { ActionType = "stop", TargetResource = "lab-b" };
+        var invalid = new ActivityLogEntry { ActionType = null! };
+
+        var error = await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() =>
+            repo.InsertBatchAsync([first, invalid, second]));
+        Assert.Equal(19, error.SqliteErrorCode);
+        Assert.Empty((await repo.GetPagedAsync()).Items);
+
+        await repo.InsertBatchAsync([first, second]);
+        await repo.InsertBatchAsync([first, second]);
+        await repo.InsertAsync(first);
+        var all = await repo.GetPagedAsync();
+        Assert.Equal(2, all.TotalCount);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), all.Items.Select(e => e.Id).Order());
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_CombinesFiltersWithLiteralSearchAndLargeOffset()
+    {
+        using var scope = new TempDbScope();
+        var repo = new ActivityLogRepository(scope.DbFactory);
+        var time = DateTime.UtcNow;
+        const string term = @"100%_disk\";
+        async Task Add(string system, string category, string target, int seconds) =>
+            await repo.InsertAsync(new ActivityLogEntry
+            {
+                ActorUsername = "admin", ActionType = "check", SystemId = system,
+                Category = category, TargetResource = target, CreatedAt = time.AddSeconds(seconds)
+            });
+
+        await Add("edge", "system", term + "first", 1);
+        await Add("edge", "system", term + "second", 2);
+        await Add("other", "system", term, 3);
+        await Add("edge", "container", term, 4);
+        await Add("edge", "system", @"100XXdisk\", 5);
+
+        var second = await repo.GetPagedAsync(2, 1, " SYSTEM ", term, " edge ");
+        Assert.Equal(2, second.TotalCount);
+        Assert.Equal(2, second.TotalPages);
+        var entry = Assert.Single(second.Items);
+        Assert.Equal(term + "first", entry.TargetResource);
+        Assert.Equal("edge", entry.SystemId);
+        Assert.Equal(time.AddSeconds(1), entry.CreatedAt.ToUniversalTime());
+
+        var beyond = await repo.GetPagedAsync(int.MaxValue, 100, "system", term, "edge");
+        Assert.Equal(2, beyond.TotalCount);
+        Assert.Empty(beyond.Items);
     }
 
     [Fact]

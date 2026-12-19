@@ -6,6 +6,9 @@ namespace Corvus.Api.Endpoints;
 
 public static class StreamEndpoints
 {
+    // A restart begins a new ordered stream, even when sequence numbers overlap.
+    private static readonly string StreamId = Guid.NewGuid().ToString("N");
+
     public static void MapStreamEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/stream/events", async (HttpContext context, IEventBroadcaster broadcaster, CancellationToken ct) =>
@@ -42,7 +45,7 @@ public static class StreamEndpoints
             }
 
             // İlk bağlantı selamlama sinyali
-            await SendDataAsync("data: {\"eventType\":\"connected\",\"payload\":\"{}\"}\n\n", ct);
+            await SendDataAsync($"id: {StreamId}:{broadcaster.CurrentSequence}\n" + "data: {\"eventType\":\"connected\",\"payload\":\"{}\"}\n\n", ct);
 
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var pingTask = Task.Run(async () =>
@@ -66,7 +69,7 @@ public static class StreamEndpoints
                 await foreach (var evt in broadcaster.SubscribeAsync(linkedCts.Token))
                 {
                     string json = JsonSerializer.Serialize(evt, CorvusJsonSerializerContext.Default.ServerEventDto);
-                    await SendDataAsync($"data: {json}\n\n", linkedCts.Token);
+                    await SendDataAsync($"id: {StreamId}:{evt.Sequence}\ndata: {json}\n\n", linkedCts.Token);
                 }
             }
             catch (OperationCanceledException)

@@ -29,7 +29,7 @@ export function useSystemsPageState() {
     }
   }, []);
 
-  useLoadEffect(loadData);
+  useLoadEffect(loadData, true);
 
   useEffect(() => {
     const interval = setInterval(loadData, 5000);

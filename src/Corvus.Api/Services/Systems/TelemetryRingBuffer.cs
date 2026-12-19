@@ -12,9 +12,11 @@ public interface ITelemetryRingBuffer
     bool TryGetLatest(string systemId, out SystemTelemetryPoint point);
     IReadOnlyList<SystemTelemetryPoint> GetRecentPoints(string systemId, int count = 60);
     IReadOnlyList<SystemContainerCacheEntity> GetCachedContainers(string systemId);
+    IReadOnlyList<SystemContainerCacheEntity>? GetInventory(string systemId) => GetCachedContainers(systemId);
     IReadOnlyList<string> GetActiveSystemIds();
     long EstimateMemoryBytes();
     void RemoveSystem(string systemId);
+    void UpdateContainers(string systemId, IReadOnlyList<SystemContainerCacheEntity> containers);
     IReadOnlyDictionary<string, SystemTelemetryPoint[]> DrainForBatchFlush();
     IAsyncEnumerable<SystemTelemetryPoint> StreamAsync(string systemId, CancellationToken cancellationToken);
 }
@@ -34,7 +36,7 @@ public class TelemetryRingBuffer : ITelemetryRingBuffer
         private int _head = 0;
         private int _count = 0;
         private readonly object _sync = new();
-        private SystemContainerCacheEntity[] _containers = Array.Empty<SystemContainerCacheEntity>();
+        private SystemContainerCacheEntity[]? _containers;
 
         public void Push(in SystemTelemetryPoint point, IReadOnlyList<SystemContainerCacheEntity>? containers)
         {
@@ -49,14 +51,14 @@ public class TelemetryRingBuffer : ITelemetryRingBuffer
 
                 if (containers != null)
                 {
-                    var arr = new SystemContainerCacheEntity[containers.Count];
-                    for (int i = 0; i < containers.Count; i++)
-                    {
-                        arr[i] = containers[i];
-                    }
-                    _containers = arr;
+                    _containers = containers.ToArray();
                 }
             }
+        }
+
+        public void UpdateContainers(IReadOnlyList<SystemContainerCacheEntity> containers)
+        {
+            lock (_sync) _containers = containers.ToArray();
         }
 
         public bool TryGetLatest(out SystemTelemetryPoint point)
@@ -89,7 +91,7 @@ public class TelemetryRingBuffer : ITelemetryRingBuffer
             }
         }
 
-        public IReadOnlyList<SystemContainerCacheEntity> GetContainers()
+        public IReadOnlyList<SystemContainerCacheEntity>? GetContainers()
         {
             lock (_sync)
             {
@@ -141,14 +143,11 @@ public class TelemetryRingBuffer : ITelemetryRingBuffer
         return Array.Empty<SystemTelemetryPoint>();
     }
 
-    public IReadOnlyList<SystemContainerCacheEntity> GetCachedContainers(string systemId)
-    {
-        if (_buffers.TryGetValue(systemId, out var buffer))
-        {
-            return buffer.GetContainers();
-        }
-        return Array.Empty<SystemContainerCacheEntity>();
-    }
+    public IReadOnlyList<SystemContainerCacheEntity> GetCachedContainers(string systemId) =>
+        GetInventory(systemId) ?? Array.Empty<SystemContainerCacheEntity>();
+
+    public IReadOnlyList<SystemContainerCacheEntity>? GetInventory(string systemId) =>
+        _buffers.TryGetValue(systemId, out var buffer) ? buffer.GetContainers() : null;
 
     public IReadOnlyList<string> GetActiveSystemIds()
     {
@@ -160,6 +159,9 @@ public class TelemetryRingBuffer : ITelemetryRingBuffer
         // 1 NodeBuffer struct array: 60 * 128 = 7680 bytes + overhead ~8 KB
         return _buffers.Count * 8192L;
     }
+
+    public void UpdateContainers(string systemId, IReadOnlyList<SystemContainerCacheEntity> containers) =>
+        _buffers.GetOrAdd(systemId, _ => new NodeBuffer()).UpdateContainers(containers);
 
     public void RemoveSystem(string systemId)
     {

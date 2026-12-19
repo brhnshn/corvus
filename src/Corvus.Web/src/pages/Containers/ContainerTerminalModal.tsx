@@ -19,6 +19,7 @@ export const ContainerTerminalModal: React.FC<ContainerTerminalModalProps> = ({
   const [showHelp, setShowHelp] = useState(false);
 
   const {
+    target,
     terminalElementRef,
     connectionState,
     errorMessage,
@@ -42,7 +43,7 @@ export const ContainerTerminalModal: React.FC<ContainerTerminalModalProps> = ({
       >
         <TerminalHeader
           containerId={containerId}
-          containerName={containerName}
+          containerName={target + " / " + containerName}
           connectionState={connectionState}
           errorMessage={errorMessage}
           shell={shell}
@@ -56,13 +57,17 @@ export const ContainerTerminalModal: React.FC<ContainerTerminalModalProps> = ({
           onClose={onClose}
         />
 
+        {errorMessage && connectionState !== 'error' && (
+          <p role="status" className="px-5 py-2 text-xs text-[var(--status-warn)]">{errorMessage}</p>
+        )}
+
         {/* Yardım Bilgi Şeridi */}
         {showHelp && (
-          <div className="px-5 py-2.5 bg-white/[0.03] border-b border-white/10 flex items-center justify-between text-xs text-[#9ba0b5]">
+          <div className="px-5 py-2.5 bg-white/[0.03] border-b border-white/10 flex items-center justify-between text-xs text-text-secondary">
             <span>{t('containers.terminalHelpTip')}</span>
             <button
               onClick={() => setShowHelp(false)}
-              className="text-[#eceef6] hover:underline text-[11px] ml-4 cursor-pointer font-medium"
+              className="text-text-primary hover:underline text-[11px] ml-4 cursor-pointer font-medium"
             >
               {t('containers.terminalHideHelp')}
             </button>
@@ -72,15 +77,15 @@ export const ContainerTerminalModal: React.FC<ContainerTerminalModalProps> = ({
         {/* xterm.js Terminal Tuvali */}
         <div
           ref={terminalElementRef}
-          className="flex-1 w-full h-full bg-[#0a0c10] p-3 overflow-hidden font-mono focus:outline-none"
+          className="flex-1 w-full h-full bg-bg-canvas p-3 overflow-hidden font-mono focus:outline-none"
           onClick={focusTerminal}
         />
 
         {/* Alt Bilgi Çubuğu */}
-        <div className="flex items-center justify-between px-5 py-2 bg-white/[0.02] border-t border-white/10 text-[11px] text-[#9ba0b5] select-none shrink-0">
+        <div className="flex items-center justify-between px-5 py-2 bg-white/[0.02] border-t border-white/10 text-[11px] text-text-secondary select-none shrink-0">
           <div className="flex items-center gap-3">
-            <span>{t('containers.terminalFooterContainer')}: <strong className="text-[#eceef6] font-mono">{containerName}</strong></span>
-            <span>{t('containers.terminalFooterShell')}: <strong className="text-[#d5d5dc] font-mono">{shell}</strong></span>
+            <span>{t('containers.terminalFooterContainer')}: <strong className="text-text-primary font-mono">{containerName}</strong></span>
+            <span>{t('containers.terminalFooterShell')}: <strong className="text-cloud-200 font-mono">{shell}</strong></span>
           </div>
           <div className="flex items-center gap-3 font-mono text-[10px]">
             <span>VT100 / xterm-256color</span>

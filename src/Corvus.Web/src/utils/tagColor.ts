@@ -24,16 +24,16 @@ const TAG_PALETTE: TagColorStyle[] = [
     dot: 'bg-cyan-400',
   },
   {
-    bg: 'bg-indigo-500/10',
-    border: 'border-indigo-500/30',
-    text: 'text-indigo-400',
-    dot: 'bg-indigo-400',
+    bg: 'bg-cloud-200/10',
+    border: 'border-cloud-200/30',
+    text: 'text-cloud-200',
+    dot: 'bg-cloud-200',
   },
   {
-    bg: 'bg-violet-500/10',
-    border: 'border-violet-500/30',
-    text: 'text-violet-400',
-    dot: 'bg-violet-400',
+    bg: 'bg-cloud-200/10',
+    border: 'border-cloud-200/30',
+    text: 'text-cloud-200',
+    dot: 'bg-cloud-200',
   },
   {
     bg: 'bg-amber-500/10',
@@ -60,10 +60,10 @@ const TAG_PALETTE: TagColorStyle[] = [
     dot: 'bg-teal-400',
   },
   {
-    bg: 'bg-fuchsia-500/10',
-    border: 'border-fuchsia-500/30',
-    text: 'text-fuchsia-400',
-    dot: 'bg-fuchsia-400',
+    bg: 'bg-cloud-200/10',
+    border: 'border-cloud-200/30',
+    text: 'text-cloud-200',
+    dot: 'bg-cloud-200',
   }
 ];
 

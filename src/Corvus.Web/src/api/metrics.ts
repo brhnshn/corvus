@@ -1,4 +1,4 @@
-import { fetchCachedJson } from './http';
+import { fetchCachedJson, fetchJson } from './http';
 import type { DashboardSummary, SystemMetric, BackupEvent } from '../types';
 
 export const metricsApi = {
@@ -6,7 +6,7 @@ export const metricsApi = {
 
   getSystemMetrics: (range = '24h') => fetchCachedJson<SystemMetric[]>(`/metrics/system?range=${range}`, undefined, 30000),
 
-  getLatestMetrics: () => fetchCachedJson<SystemMetric>('/metrics/latest', undefined, 15000),
+  getLatestMetrics: () => fetchJson<SystemMetric>('/metrics/latest'),
 
   getBackupEvents: (limit = 10) => fetchCachedJson<BackupEvent[]>(`/backup-events?limit=${limit}`, undefined, 30000)
 };

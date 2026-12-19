@@ -53,7 +53,7 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
 
   if (!envList || envList.length === 0) {
     return (
-      <div className="py-12 text-center text-[#9ba0b5]">
+      <div className="py-12 text-center text-text-secondary">
         <p className="text-sm">{t('containers.noEnvVars')}</p>
       </div>
     );
@@ -64,13 +64,13 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
       {/* Search and Action Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9ba0b5]" />
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-text-secondary" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={t('containers.envSearchPlaceholder')}
-            className="w-full pl-9 pr-4 py-2 text-xs bg-white/[0.04] border border-white/10 hover:border-white/20 rounded-xl text-[#eceef6] placeholder-[#9ba0b5] focus:outline-none focus:border-[#d5d5dc] transition-colors"
+            className="w-full pl-9 pr-4 py-2 text-xs bg-white/[0.04] border border-white/10 hover:border-white/20 rounded-xl text-text-primary placeholder-text-secondary focus:outline-none focus:border-cloud-200 transition-colors"
           />
         </div>
 
@@ -78,18 +78,18 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
           <button
             type="button"
             onClick={() => setShowSecrets(!showSecrets)}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#eceef6] bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-text-primary bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-colors cursor-pointer"
           >
-            {showSecrets ? <EyeOff className="w-3.5 h-3.5 text-[#9ba0b5]" /> : <Eye className="w-3.5 h-3.5 text-[#fbbf24]" />}
+            {showSecrets ? <EyeOff className="w-3.5 h-3.5 text-text-secondary" /> : <Eye className="w-3.5 h-3.5 text-status-warn" />}
             {showSecrets ? t('containers.envHideSecrets') : t('containers.envShowSecrets')}
           </button>
 
           <button
             type="button"
             onClick={handleCopyAll}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#eceef6] bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 rounded-xl transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-text-primary bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 rounded-xl transition-colors cursor-pointer"
           >
-            {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-[#9ba0b5]" />}
+            {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-text-secondary" />}
             {t('containers.copyEnvAll')}
           </button>
         </div>
@@ -105,16 +105,16 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
                 key={item.key}
                 className="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 hover:bg-white/[0.04] transition-colors group items-center"
               >
-                <div className="md:col-span-5 font-semibold text-[#eceef6] break-all select-all flex items-center gap-1.5">
-                  <span className="text-[#9ba0b5] font-bold">$</span>
+                <div className="md:col-span-5 font-semibold text-text-primary break-all select-all flex items-center gap-1.5">
+                  <span className="text-text-secondary font-bold">$</span>
                   {item.key}
                 </div>
 
-                <div className="md:col-span-6 text-[#9ba0b5] break-all select-all">
+                <div className="md:col-span-6 text-text-secondary break-all select-all">
                   {masked ? (
-                    <span className="text-[#9ba0b5]/40 select-none tracking-widest font-sans">••••••••••••••••</span>
+                    <span className="text-text-secondary/40 select-none tracking-widest font-sans">••••••••••••••••</span>
                   ) : (
-                    <span className="text-[#34d399]">{item.value || <span className="text-[#9ba0b5]/40 italic">{t('containers.envEmptyValue')}</span>}</span>
+                    <span className="text-status-up">{item.value || <span className="text-text-secondary/40 italic">{t('containers.envEmptyValue')}</span>}</span>
                   )}
                 </div>
 
@@ -122,7 +122,7 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
                   <button
                     type="button"
                     onClick={() => handleCopySingle(item.value, item.key)}
-                    className="p-1.5 text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/10 transition-colors rounded-lg cursor-pointer"
+                    className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-white/10 transition-colors rounded-lg cursor-pointer"
                     title={t('containers.envCopyValue')}
                   >
                     {copiedKey === item.key ? (
@@ -137,7 +137,7 @@ export const ContainerEnvTab: React.FC<ContainerEnvTabProps> = ({ envList = [] }
           })}
         </div>
       </div>
-      <div className="text-right text-[11px] text-[#9ba0b5] font-mono">
+      <div className="text-right text-[11px] text-text-secondary font-mono">
         {t('containers.envTotalCount', { count: filteredEnv.length })}
       </div>
     </div>

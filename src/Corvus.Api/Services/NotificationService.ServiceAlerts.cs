@@ -19,47 +19,50 @@ public partial class NotificationService
         bool isTr = settings.TryGetValue("system_language", out var lang) && lang?.ToLowerInvariant() == "tr";
         var (title, message) = NotificationMessageFormatter.FormatServiceAlert(serviceName, url, isDown, errorMessage, isTr);
 
-        var tasks = new List<Task>();
+        var tasks = new List<Task<bool>>();
+        var eventId = Guid.NewGuid();
 
         if (settings.TryGetValue("notification_discord_enabled", out var dEnabled) && dEnabled == "true" &&
             settings.TryGetValue("notification_discord_webhook_url", out var dUrl) && !string.IsNullOrWhiteSpace(dUrl))
         {
-            tasks.Add(_discord.SendAsync(dUrl, title, message, isDown, ct));
+            tasks.Add(DeliverAsync(eventId, "discord", () => _discord.SendAsync(dUrl, title, message, isDown, ct), ct));
         }
 
         if (settings.TryGetValue("notification_telegram_enabled", out var tEnabled) && tEnabled == "true" &&
             settings.TryGetValue("notification_telegram_bot_token", out var tToken) && !string.IsNullOrWhiteSpace(tToken) &&
             settings.TryGetValue("notification_telegram_chat_id", out var tChat) && !string.IsNullOrWhiteSpace(tChat))
         {
-            tasks.Add(_telegram.SendAsync(tToken, tChat, title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "telegram", () => _telegram.SendAsync(tToken, tChat, title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_ntfy_enabled", out var nEnabled) && nEnabled == "true" &&
             settings.TryGetValue("notification_ntfy_url", out var nUrl) && !string.IsNullOrWhiteSpace(nUrl))
         {
-            tasks.Add(_ntfy.SendAsync(nUrl, title, message, isDown, ct));
+            tasks.Add(DeliverAsync(eventId, "ntfy", () => _ntfy.SendAsync(nUrl, title, message, isDown, ct), ct));
         }
 
         if (settings.TryGetValue("notification_webhook_enabled", out var wEnabled) && wEnabled == "true" &&
             settings.TryGetValue("notification_webhook_url", out var wUrl) && !string.IsNullOrWhiteSpace(wUrl))
         {
-            tasks.Add(_webhook.SendAsync(wUrl, isDown ? "service_down" : "service_up", title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "webhook", () => _webhook.SendAsync(wUrl, isDown ? "service_down" : "service_up", title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_slack_enabled", out var slEnabled) && slEnabled == "true" &&
             settings.TryGetValue("notification_slack_webhook_url", out var slUrl) && !string.IsNullOrWhiteSpace(slUrl))
         {
-            tasks.Add(_slack.SendAsync(slUrl, title, message, isDown ? "#ef4444" : "#22c55e", ct));
+            tasks.Add(DeliverAsync(eventId, "slack", () => _slack.SendAsync(slUrl, title, message, isDown ? "#ef4444" : "#22c55e", ct), ct));
         }
 
         if (settings.TryGetValue("notification_email_enabled", out var eEnabled) && eEnabled == "true")
         {
-            tasks.Add(_smtp.SendFromSettingsAsync(settings, title, message, isDown ? "#ef4444" : "#22c55e", ct));
+            tasks.Add(DeliverAsync(eventId, "smtp", () => _smtp.SendFromSettingsAsync(settings, title, message, isDown ? "#ef4444" : "#22c55e", ct), ct));
         }
 
         if (tasks.Count > 0)
         {
-            await Task.WhenAll(tasks);
+            var results = await Task.WhenAll(tasks);
+            if (isDown && results.All(success => !success) && !ct.IsCancellationRequested)
+                throw new InvalidOperationException("No channel delivered the outage alert.");
         }
     }
 
@@ -74,43 +77,44 @@ public partial class NotificationService
         bool isTr = settings.TryGetValue("system_language", out var lang) && lang?.ToLowerInvariant() == "tr";
         var (title, message, isCritical) = NotificationMessageFormatter.FormatSslExpiryAlert(serviceName, url, daysRemaining, issuer, isTr);
 
-        var tasks = new List<Task>();
+        var tasks = new List<Task<bool>>();
+        var eventId = Guid.NewGuid();
 
         if (settings.TryGetValue("notification_discord_enabled", out var dEnabled) && dEnabled == "true" &&
             settings.TryGetValue("notification_discord_webhook_url", out var dUrl) && !string.IsNullOrWhiteSpace(dUrl))
         {
             int color = isCritical ? 15548997 : 16098851;
-            tasks.Add(_discord.SendAsync(dUrl, title, message, color, ct));
+            tasks.Add(DeliverAsync(eventId, "discord", () => _discord.SendAsync(dUrl, title, message, color, ct), ct));
         }
 
         if (settings.TryGetValue("notification_telegram_enabled", out var tEnabled) && tEnabled == "true" &&
             settings.TryGetValue("notification_telegram_bot_token", out var tToken) && !string.IsNullOrWhiteSpace(tToken) &&
             settings.TryGetValue("notification_telegram_chat_id", out var tChat) && !string.IsNullOrWhiteSpace(tChat))
         {
-            tasks.Add(_telegram.SendAsync(tToken, tChat, title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "telegram", () => _telegram.SendAsync(tToken, tChat, title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_ntfy_enabled", out var nEnabled) && nEnabled == "true" &&
             settings.TryGetValue("notification_ntfy_url", out var nUrl) && !string.IsNullOrWhiteSpace(nUrl))
         {
-            tasks.Add(_ntfy.SendAsync(nUrl, title, message, priority: isCritical ? "urgent" : "high", tags: isCritical ? "warning,lock" : "lock", ct));
+            tasks.Add(DeliverAsync(eventId, "ntfy", () => _ntfy.SendAsync(nUrl, title, message, priority: isCritical ? "urgent" : "high", tags: isCritical ? "warning,lock" : "lock", ct), ct));
         }
 
         if (settings.TryGetValue("notification_webhook_enabled", out var wEnabled) && wEnabled == "true" &&
             settings.TryGetValue("notification_webhook_url", out var wUrl) && !string.IsNullOrWhiteSpace(wUrl))
         {
-            tasks.Add(_webhook.SendAsync(wUrl, "ssl_expiry", title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "webhook", () => _webhook.SendAsync(wUrl, "ssl_expiry", title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_slack_enabled", out var slEnabled) && slEnabled == "true" &&
             settings.TryGetValue("notification_slack_webhook_url", out var slUrl) && !string.IsNullOrWhiteSpace(slUrl))
         {
-            tasks.Add(_slack.SendAsync(slUrl, title, message, isCritical ? "#ef4444" : "#f59e0b", ct));
+            tasks.Add(DeliverAsync(eventId, "slack", () => _slack.SendAsync(slUrl, title, message, isCritical ? "#ef4444" : "#f59e0b", ct), ct));
         }
 
         if (settings.TryGetValue("notification_email_enabled", out var eEnabled) && eEnabled == "true")
         {
-            tasks.Add(_smtp.SendFromSettingsAsync(settings, title, message, isCritical ? "#ef4444" : "#f59e0b", ct));
+            tasks.Add(DeliverAsync(eventId, "smtp", () => _smtp.SendFromSettingsAsync(settings, title, message, isCritical ? "#ef4444" : "#f59e0b", ct), ct));
         }
 
         if (tasks.Count > 0)
@@ -130,42 +134,43 @@ public partial class NotificationService
         bool isTr = settings.TryGetValue("system_language", out var lang) && lang?.ToLowerInvariant() == "tr";
         var (title, message, badgeColor, discordColor) = NotificationMessageFormatter.FormatFlappingAlert(serviceName, url, isRecovered, transitionCount, isTr);
 
-        var tasks = new List<Task>();
+        var tasks = new List<Task<bool>>();
+        var eventId = Guid.NewGuid();
 
         if (settings.TryGetValue("notification_discord_enabled", out var dEnabled) && dEnabled == "true" &&
             settings.TryGetValue("notification_discord_webhook_url", out var dUrl) && !string.IsNullOrWhiteSpace(dUrl))
         {
-            tasks.Add(_discord.SendAsync(dUrl, title, message, discordColor, ct));
+            tasks.Add(DeliverAsync(eventId, "discord", () => _discord.SendAsync(dUrl, title, message, discordColor, ct), ct));
         }
 
         if (settings.TryGetValue("notification_telegram_enabled", out var tEnabled) && tEnabled == "true" &&
             settings.TryGetValue("notification_telegram_bot_token", out var tToken) && !string.IsNullOrWhiteSpace(tToken) &&
             settings.TryGetValue("notification_telegram_chat_id", out var tChat) && !string.IsNullOrWhiteSpace(tChat))
         {
-            tasks.Add(_telegram.SendAsync(tToken, tChat, title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "telegram", () => _telegram.SendAsync(tToken, tChat, title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_ntfy_enabled", out var nEnabled) && nEnabled == "true" &&
             settings.TryGetValue("notification_ntfy_url", out var nUrl) && !string.IsNullOrWhiteSpace(nUrl))
         {
-            tasks.Add(_ntfy.SendAsync(nUrl, title, message, isDown: !isRecovered, ct));
+            tasks.Add(DeliverAsync(eventId, "ntfy", () => _ntfy.SendAsync(nUrl, title, message, isDown: !isRecovered, ct), ct));
         }
 
         if (settings.TryGetValue("notification_webhook_enabled", out var wEnabled) && wEnabled == "true" &&
             settings.TryGetValue("notification_webhook_url", out var wUrl) && !string.IsNullOrWhiteSpace(wUrl))
         {
-            tasks.Add(_webhook.SendAsync(wUrl, isRecovered ? "flapping_resolved" : "flapping_detected", title, message, ct));
+            tasks.Add(DeliverAsync(eventId, "webhook", () => _webhook.SendAsync(wUrl, isRecovered ? "flapping_resolved" : "flapping_detected", title, message, ct), ct));
         }
 
         if (settings.TryGetValue("notification_slack_enabled", out var slEnabled) && slEnabled == "true" &&
             settings.TryGetValue("notification_slack_webhook_url", out var slUrl) && !string.IsNullOrWhiteSpace(slUrl))
         {
-            tasks.Add(_slack.SendAsync(slUrl, title, message, badgeColor, ct));
+            tasks.Add(DeliverAsync(eventId, "slack", () => _slack.SendAsync(slUrl, title, message, badgeColor, ct), ct));
         }
 
         if (settings.TryGetValue("notification_email_enabled", out var eEnabled) && eEnabled == "true")
         {
-            tasks.Add(_smtp.SendFromSettingsAsync(settings, title, message, badgeColor, ct));
+            tasks.Add(DeliverAsync(eventId, "smtp", () => _smtp.SendFromSettingsAsync(settings, title, message, badgeColor, ct), ct));
         }
 
         if (tasks.Count > 0)

@@ -25,14 +25,14 @@ export const createTerminalOptions = (): ITerminalOptions => ({
   theme: {
     background: '#0a0c10',
     foreground: '#e5e7eb',
-    cursor: '#6366f1',
-    selectionBackground: 'rgba(99, 102, 241, 0.3)',
+    cursor: '#cbd2da',
+    selectionBackground: 'rgba(203, 210, 218, 0.3)',
     black: '#1f2937',
     red: '#f43f5e',
     green: '#10b981',
     yellow: '#f59e0b',
     blue: '#3b82f6',
-    magenta: '#a855f7',
+    magenta: '#b1bbc6',
     cyan: '#06b6d4',
     white: '#f3f4f6',
     brightBlack: '#4b5563',
@@ -40,7 +40,7 @@ export const createTerminalOptions = (): ITerminalOptions => ({
     brightGreen: '#34d399',
     brightYellow: '#fbbf24',
     brightBlue: '#60a5fa',
-    brightMagenta: '#c084fc',
+    brightMagenta: '#e1e6ec',
     brightCyan: '#22d3ee',
     brightWhite: '#ffffff'
   },
@@ -49,8 +49,8 @@ export const createTerminalOptions = (): ITerminalOptions => ({
 });
 
 // WebSocket URL oluşturma
-export const buildTerminalWsUrl = (containerId: string, shell: string): string => {
+export const buildTerminalWsUrl = (containerId: string, shell: string, systemId: string): string => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.host;
-  return `${protocol}//${host}/api/containers/${containerId}/terminal?shell=${encodeURIComponent(shell)}`;
+  return `${protocol}//${host}/api/containers/${encodeURIComponent(containerId)}/terminal?shell=${encodeURIComponent(shell)}&systemId=${encodeURIComponent(systemId)}`;
 };

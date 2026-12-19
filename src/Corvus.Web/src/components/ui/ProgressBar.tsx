@@ -45,10 +45,10 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   const status = variant || getMetricStatus(clampedValue, metricType);
 
   const fillColors = {
-    ok: 'bg-[#34d399]',
-    warn: 'bg-[#fbbf24]',
-    err: 'bg-[#f87171]',
-    neutral: 'bg-[#d5d5dc]/55',
+    ok: 'bg-status-up',
+    warn: 'bg-status-warn',
+    err: 'bg-status-down',
+    neutral: 'bg-cloud-200/55',
   }[status];
 
   return (

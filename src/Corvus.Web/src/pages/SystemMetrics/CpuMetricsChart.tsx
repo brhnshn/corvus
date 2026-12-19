@@ -18,7 +18,7 @@ export const CpuMetricsChart: React.FC<CpuMetricsChartProps> = ({ data, currentC
   const { t } = useI18n();
 
   // Eşik tabanlı renk belirleme (ObsidianUI: CPU < 70 up, 70-89 warn, >=90 down)
-  const statusColor = currentCpu >= 90 ? 'var(--status-down)' : currentCpu >= 70 ? 'var(--status-warn)' : 'var(--status-up)';
+  const statusColor = currentCpu >= 90 ? 'var(--status-down)' : currentCpu >= 70 ? 'var(--status-warn)' : 'var(--action)';
 
   const chartData: ChartDataPoint[] = useMemo(() => {
     return data.map((d) => ({
@@ -33,15 +33,15 @@ export const CpuMetricsChart: React.FC<CpuMetricsChartProps> = ({ data, currentC
       {/* Kart Başlığı */}
       <div className="flex items-center gap-3">
         <span className="w-[38px] h-[38px] rounded-[12px] bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0">
-          <Cpu className="w-4 h-4 text-[#eceef6]" />
+          <Cpu className="w-4 h-4 text-text-primary" />
         </span>
         <div>
-          <h2 className="text-[15px] font-semibold text-[#eceef6] leading-tight">
+          <h2 className="text-[15px] font-semibold text-text-primary leading-tight">
             {t('metrics.cpuChartTitle')}
           </h2>
-          <small className="font-mono text-[11px] text-[#9ba0b5]">{t('metrics.cpuSubtitle')}</small>
+          <small className="font-mono text-[11px] text-text-secondary">{t('metrics.cpuSubtitle')}</small>
         </div>
-        <span className="ml-auto font-mono font-semibold text-[11px] px-2.5 py-1.5 rounded-[11px] border border-white/10 bg-white/[0.06] text-[#eceef6] whitespace-nowrap">
+        <span className="ml-auto font-mono font-semibold text-[11px] px-2.5 py-1.5 rounded-[11px] border border-white/10 bg-white/[0.06] text-text-primary whitespace-nowrap">
           {t('metrics.lastValue', { value: `%${currentCpu.toFixed(1)}` })}
         </span>
       </div>

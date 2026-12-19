@@ -1,4 +1,7 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { PanelMode } from '../../components/layout/layoutMode';
+import { PanelOverview } from './PanelOverview';
+import { TargetAccess } from '../../components/TargetAccess';
+import React, { useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { 
   api, 
   invalidateCache,
@@ -29,6 +32,7 @@ export interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const { t } = useI18n();
+  const panel = useContext(PanelMode);
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [services, setServices] = useState<Service[]>([]);
@@ -39,11 +43,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { systemName: activeSystemName } = useActiveSystem();
+  const { systemName: activeSystemName, systemId } = useActiveSystem();
   const isMountedRef = useRef(true);
 
   // Canlı SSE Telemetri Akışı
-  const { latestMetric: streamMetric } = useSystemMetricsStream();
+  const { error: streamError, latestMetric: streamMetric } = useSystemMetricsStream();
   const activeSystemStatus = useActiveSystemStatus();
 
   const loadStats = useCallback(async () => {
@@ -53,7 +57,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         setContainerStats(stats);
       }
     } catch {
-      // Arka plan konteyner kaynak istatistiği hatası ana sayfayı düşürmez
+      if (isMountedRef.current) setContainerStats({});
     }
   }, []);
 
@@ -74,7 +78,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       if (pmData.status === 'fulfilled') setPushMonitors(pmData.value);
       if (cntData.status === 'fulfilled') setContainers(cntData.value);
 
-      setError(null);
+      setError([sumData, srvData, pmData, cntData].some(result => result.status === 'rejected')
+        ? t('dashboard.loadFailed') : null);
     } catch (err: unknown) {
       if (isMountedRef.current) {
         setError(err instanceof Error ? err.message : t('dashboard.loadFailed'));
@@ -89,7 +94,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     loadStats();
   }, [loadStats, t]);
 
-  useLoadEffect(loadData);
+  useLoadEffect(loadData, true);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -149,8 +154,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   if (loading && !summary) {
     return (
-      <div className="flex flex-col items-center justify-center h-72 text-[#9ba0b5]">
-        <RefreshCw className="w-7 h-7 animate-spin text-[#d5d5dc] mb-3" />
+      <div className="flex flex-col items-center justify-center h-72 text-text-secondary">
+        <RefreshCw className="w-7 h-7 animate-spin text-cloud-200 mb-3" />
         <span className="text-xs font-mono tracking-wider">{t('common.loading')}</span>
       </div>
     );
@@ -173,7 +178,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const isNodeOffline = activeSystemStatus === 'offline';
   const totalIssues =
     downServices + degradedServices + failedPushMonitors.length + stoppedContainers.length + sslWarningCount;
-  const isOverallHealthy = totalIssues === 0 && !isNodeOffline;
+  const isOverallHealthy = totalIssues === 0 && !isNodeOffline && !error && !!summary;
   const bannerStatus: 'ok' | 'warn' | 'err' = isOverallHealthy
     ? 'ok'
     : isNodeOffline || downServices > 0 || failedPushMonitors.length > 0 || stoppedContainers.length > 0
@@ -185,18 +190,35 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
   const bannerMessage = isNodeOffline
     ? t('dashboard.nodeOffline', { name: activeSystemName })
-    : isOverallHealthy
+    : (error || !summary) ? t('panel.incomplete') : isOverallHealthy
     ? t('dashboard.allServicesHealthy', { count: healthyServices, total: totalServices })
     : t('dashboard.itemsNeedAttention', { count: totalIssues });
 
   const bannerSubtext = isNodeOffline
     ? t('dashboard.nodeOfflineDesc')
-    : isOverallHealthy
+    : error || !summary ? t('dashboard.loadFailed') : isOverallHealthy
     ? t('dashboard.allSystemsNormal')
     : t('dashboard.issuesSummary', { down: downServices, stopped: stoppedContainers.length, ssl: sslWarningCount });
 
+  if (panel) {
+    return <PageStage className="space-y-4">
+      <PanelOverview key={systemId} host={activeSystemName} systemId={systemId} summary={summary}
+        metrics={streamMetric || summary?.latestMetrics} services={services}
+        containers={containers} stats={containerStats} issueCount={totalIssues}
+        noSignal={isNodeOffline || !!error} warning={isNodeOffline ? bannerMessage : error || (!summary ? t('dashboard.loadFailed') : bannerMessage)} onNavigate={onNavigate}>
+        <TargetAccess />
+        {streamError && <p role="alert">{t('metrics.pollingError')}</p>}
+      </PanelOverview>
+      <AttentionAlerts services={services} stoppedContainers={stoppedContainers}
+        failedPushMonitors={failedPushMonitors} onNavigate={onNavigate} />
+      <RecentEventsCard services={services} containers={containers} lastBackup={summary?.lastBackup}
+        liveEvents={liveEvents} onNavigate={onNavigate ? () => onNavigate('activity') : undefined} />
+    </PageStage>;
+  }
+
   return (
     <PageStage className="space-y-4">
+      {streamError && <p role="alert" className="text-xs text-[var(--status-warn)]">{t("metrics.pollingError")}</p>}
       {/* 1. Başlık & Hızlı İşlemler */}
       <MotionItem staggerIndex={0}>
         <DashboardHeader
@@ -231,6 +253,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           onNavigate={onNavigate}
         />
       </MotionItem>
+
+      <TargetAccess />
 
       {/* 3. KPI İstatistik Şeridi + Disk Durumu */}
       <MotionItem staggerIndex={2}>

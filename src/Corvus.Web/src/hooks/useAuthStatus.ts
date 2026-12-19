@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { api, type AuthStatus } from '../api/client';
 import { useLoadEffect } from './useLoadEffect';
 
@@ -7,14 +7,17 @@ export function useAuthStatus(isStatusPath: boolean) {
   const [authLoading, setAuthLoading] = useState(!isStatusPath);
   const [showRegPrompt, setShowRegPrompt] = useState(false);
 
+  const request = useRef(0);
   const checkAuth = useCallback(async () => {
+    const ticket = ++request.current;
     try {
       const status = await api.getAuthStatus();
-      setAuthStatus(status);
+      if (ticket === request.current) setAuthStatus(status);
     } catch (err) {
+      if (ticket === request.current) setAuthStatus(null);
       console.error('Auth durumu sorgulanamadı:', err);
     } finally {
-      setAuthLoading(false);
+      if (ticket === request.current) setAuthLoading(false);
     }
   }, []);
 

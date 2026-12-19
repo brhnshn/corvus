@@ -1,5 +1,5 @@
 using Corvus.Api.Data;
-using Corvus.Api.Utils;
+using Dapper;
 
 namespace Corvus.Api.BackgroundServices;
 
@@ -28,6 +28,13 @@ public class RetentionCleanupService : BackgroundService
                 var uptimeRepo = scope.ServiceProvider.GetRequiredService<IUptimeRepository>();
                 var sessionRepo = scope.ServiceProvider.GetService<ISessionRepository>();
                 var dbFactory = scope.ServiceProvider.GetService<IDbConnectionFactory>();
+
+                if (dbFactory != null)
+                {
+                    using var conn = dbFactory.CreateConnection();
+                    await conn.ExecuteAsync("DELETE FROM services WHERE source = 'docker' AND missing_since < @cutoff",
+                        new { cutoff = DateTime.UtcNow.AddDays(-1).ToString("o") });
+                }
 
                 // 1. Veritabanındaki ayarı oku (yoksa ortam değişkeni veya varsayılan 30)
                 int retentionDays = 30;
@@ -79,29 +86,26 @@ public class RetentionCleanupService : BackgroundService
                         }
                     }
 
-                    // SQLite sorgu planlayıcısı istatistiklerini güncelle ve silinen kayıtların freelist alanını diske iade et (VACUUM)
+                    // Reuse freed SQLite pages without a full rewrite at every startup.
                     if (dbFactory != null)
                     {
                         try
                         {
                             using var conn = dbFactory.CreateConnection();
+                            await conn.ExecuteAsync("DELETE FROM backup_events WHERE received_at < @cutoff",
+                                new { cutoff = DateTime.UtcNow.AddDays(-retentionDays).ToString("o") });
                             using var cmd = conn.CreateCommand();
-                            cmd.CommandText = "PRAGMA optimize; VACUUM;";
+                            cmd.CommandText = "PRAGMA optimize;";
                             cmd.ExecuteNonQuery();
                         }
                         catch (Exception ex)
                         {
-                            _logger.LogDebug(ex, "SQLite optimize veya VACUUM sırasında geçici durum.");
+                            _logger.LogDebug(ex, "SQLite bakım sırasında geçici durum.");
                         }
                     }
 
                     _logger.LogInformation("Eski kayıtların temizliği tamamlandı.");
 
-                    // Bellek optimizasyonu: Serbest kalan eski kayıt tamponlarını temizle
-                    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                    GC.WaitForPendingFinalizers();
-                    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                    NativeMemoryTrimmer.Trim();
                 }
                 else
                 {

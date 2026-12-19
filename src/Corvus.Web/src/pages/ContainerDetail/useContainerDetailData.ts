@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, containersApi, type DockerContainer, type DockerContainerInspectInfo, type ContainerStats } from '../../api/client';
+import { getActiveSystemId, DEFAULT_SYSTEM_ID } from '../../hooks/activeSystemStore';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../components/ui/ToastContext';
-import { useLoadEffect } from '../../hooks/useLoadEffect';
+import { useLoadEffect, usePageRefresh } from '../../hooks/useLoadEffect';
 import type { ContainerTelemetryPoint } from './ContainerHistoricalCharts';
 
 export type ContainerLifecycleAction = 'start' | 'stop' | 'pause' | 'unpause' | 'restart';
@@ -34,7 +35,9 @@ export function useContainerDetailData(containerId: string, onBack: () => void) 
     try {
       const [allContainers, inspectData] = await Promise.all([
         api.getContainers(),
-        containersApi.inspectContainer(containerId)
+        getActiveSystemId() === DEFAULT_SYSTEM_ID
+          ? containersApi.inspectContainer(containerId)
+          : null
       ]);
 
       if (!isMountedRef.current) return;
@@ -43,7 +46,8 @@ export function useContainerDetailData(containerId: string, onBack: () => void) 
         const found = allContainers.find(
           (c) => c.Id === containerId || c.Id.startsWith(containerId)
         );
-        if (found) setContainer(found);
+        if (!found && !inspectData) throw new Error(t('containers.notFoundTitle'));
+        setContainer(found ?? null);
       }
 
       setInspect(inspectData);
@@ -80,7 +84,7 @@ export function useContainerDetailData(containerId: string, onBack: () => void) 
         });
       }
     } catch {
-      // sessizce geç
+      if (isMountedRef.current) setStats(null);
     }
   }, [containerId]);
 
@@ -91,6 +95,8 @@ export function useContainerDetailData(containerId: string, onBack: () => void) 
   }, [loadContainerData, fetchLiveStats]);
 
   useLoadEffect(initLoad);
+  usePageRefresh(loadContainerData);
+  usePageRefresh(fetchLiveStats);
 
   useEffect(() => {
     isMountedRef.current = true;

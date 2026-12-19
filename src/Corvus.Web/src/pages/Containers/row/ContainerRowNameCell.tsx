@@ -81,7 +81,7 @@ export const ContainerRowNameCell: React.FC<ContainerRowNameCellProps> = ({
         </div>
 
         <div className="flex items-center gap-2 mt-0.5">
-          <small className="font-mono text-[11px] text-[#9ba0b5] block truncate">
+          <small className="font-mono text-[11px] text-text-secondary block truncate">
             {shortId}
           </small>
 

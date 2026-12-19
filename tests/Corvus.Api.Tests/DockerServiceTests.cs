@@ -1,3 +1,4 @@
+using Corvus.Api.Services.Deployments;
 using Corvus.Api.Models;
 using Corvus.Api.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -691,7 +692,9 @@ public class DockerServiceTests
     public async Task RecreateContainerAsync_SuccessfulRecreate_WorksAndCleansUp()
     {
         var fake = new RecreateTestDockerHttpClient(shouldFailCreate: false);
-        var dockerService = new DockerService(fake, NullLogger<DockerService>.Instance);
+        var engine = new DeploymentEngine(fake, new DeploymentEngineTests.MockDeploymentRepo(), new DeploymentLockManager(),
+            new DeploymentEngineTests.MockBroadcaster(), NullLogger<DeploymentEngine>.Instance);
+        var dockerService = new DockerService(fake, NullLogger<DockerService>.Instance, null, deploymentEngine: engine);
 
         var result = await dockerService.RecreateContainerAsync("c_test", pullLatest: true);
         Assert.True(result.Success);
@@ -706,7 +709,9 @@ public class DockerServiceTests
     public async Task RecreateContainerAsync_CreateFails_RollsBackOldContainer()
     {
         var fake = new RecreateTestDockerHttpClient(shouldFailCreate: true);
-        var dockerService = new DockerService(fake, NullLogger<DockerService>.Instance);
+        var engine = new DeploymentEngine(fake, new DeploymentEngineTests.MockDeploymentRepo(), new DeploymentLockManager(),
+            new DeploymentEngineTests.MockBroadcaster(), NullLogger<DeploymentEngine>.Instance);
+        var dockerService = new DockerService(fake, NullLogger<DockerService>.Instance, null, deploymentEngine: engine);
 
         var result = await dockerService.RecreateContainerAsync("c_test", pullLatest: true);
         Assert.False(result.Success);
@@ -724,6 +729,10 @@ public class RecreateTestDockerHttpClient : DockerServiceTests.FakeDockerHttpCli
     public bool WasStarted { get; private set; }
     public bool OldContainerDeleted { get; private set; }
     public bool RollbackRenamed { get; private set; }
+    private readonly Dictionary<string, (string Name, bool Running)> _instances = new()
+    {
+        ["c_test"] = ("/test_app", true)
+    };
 
     public RecreateTestDockerHttpClient(bool shouldFailCreate)
     {
@@ -732,17 +741,22 @@ public class RecreateTestDockerHttpClient : DockerServiceTests.FakeDockerHttpCli
 
     public override Task<DockerContainerInspectInfo?> InspectContainerAsync(string containerId, CancellationToken cancellationToken = default)
     {
+        if (!_instances.TryGetValue(containerId, out var instance))
+            return Task.FromResult<DockerContainerInspectInfo?>(null);
         return Task.FromResult<DockerContainerInspectInfo?>(new DockerContainerInspectInfo
         {
             Id = containerId,
-            Name = "/test_app",
-            Image = "nginx:alpine",
+            Name = instance.Name,
+            Image = containerId == "new_c_123" ? "image" : "nginx:alpine",
             Config = new DockerContainerConfig { Image = "nginx:alpine" },
-            State = new DockerContainerState { Running = true }
+            State = new DockerContainerState { Running = instance.Running }
         });
     }
 
-    public override Task<bool> PullImageAsync(string imageName, CancellationToken cancellationToken = default)
+    public override Task<DockerImageInspectInfo?> InspectImageAsync(string imageIdOrName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DockerImageInspectInfo?>(new DockerImageInspectInfo { Id = "image" });
+
+    public override Task<bool> PullImageProgressAsync(string imageName, Func<string, Task>? onLogChunk = null, CancellationToken cancellationToken = default)
     {
         WasPulled = true;
         return Task.FromResult(true);
@@ -750,6 +764,9 @@ public class RecreateTestDockerHttpClient : DockerServiceTests.FakeDockerHttpCli
 
     public override Task<DockerActionResult> RenameContainerAsync(string containerId, string newName, CancellationToken cancellationToken = default)
     {
+        if (_instances.Any(pair => pair.Key != containerId && pair.Value.Name == "/" + newName))
+            return Task.FromResult(new DockerActionResult(false, "Name in use", 409));
+        _instances[containerId] = ("/" + newName, _instances[containerId].Running);
         if (newName.Contains("_corvus_backup_") || newName.Contains("_old_"))
         {
             WasRenamed = true;
@@ -763,20 +780,34 @@ public class RecreateTestDockerHttpClient : DockerServiceTests.FakeDockerHttpCli
 
     public override Task<DockerContainerCreateResponse?> CreateContainerAsync(string? name, DockerContainerCreateRequest request, CancellationToken cancellationToken = default)
     {
-        if (_shouldFailCreate) return Task.FromResult<DockerContainerCreateResponse?>(null);
+        if (_shouldFailCreate || _instances.Values.Any(instance => instance.Name == "/" + name))
+            return Task.FromResult<DockerContainerCreateResponse?>(null);
+        _instances.Add("new_c_123", ("/" + name, false));
         WasCreated = true;
         return Task.FromResult<DockerContainerCreateResponse?>(new DockerContainerCreateResponse { Id = "new_c_123" });
     }
 
+    public override Task<DockerActionResult> StopContainerAsync(string containerId, CancellationToken cancellationToken = default)
+    {
+        _instances[containerId] = (_instances[containerId].Name, false);
+        return Task.FromResult(new DockerActionResult(true, "Stopped"));
+    }
+
     public override Task<DockerActionResult> StartContainerAsync(string containerId, CancellationToken cancellationToken = default)
     {
-        WasStarted = true;
+        _instances[containerId] = (_instances[containerId].Name, true);
+        if (containerId == "new_c_123") WasStarted = true;
         return Task.FromResult(new DockerActionResult(true, "Started"));
     }
 
     public override Task<DockerActionResult> DeleteContainerAsync(string containerId, bool force = false, bool removeVolumes = false, CancellationToken cancellationToken = default)
     {
-        OldContainerDeleted = true;
+        if (!_instances.TryGetValue(containerId, out var instance))
+            return Task.FromResult(new DockerActionResult(false, "Not found", 404));
+        if (!force && instance.Running)
+            return Task.FromResult(new DockerActionResult(false, "Container running", 409));
+        _instances.Remove(containerId);
+        if (containerId == "c_test") OldContainerDeleted = true;
         return Task.FromResult(new DockerActionResult(true, "Deleted"));
     }
 }

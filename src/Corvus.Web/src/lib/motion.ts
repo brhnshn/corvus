@@ -36,7 +36,6 @@ export const MOTION_SCALES = {
 export type MotionScaleKey = 'normal' | 'slow' | 'instant';
 
 const MOTION_STORAGE_KEY = 'corvus_motion_scale';
-const THEME_STORAGE_KEY = 'corvus_theme_mode';
 
 /**
  * Gets the current runtime motion scale (default: 1).
@@ -59,47 +58,9 @@ export function setMotionScale(scale: number): void {
   window.dispatchEvent(new CustomEvent('corvus_motion_scale_changed', { detail: safeScale }));
 }
 
-/**
- * Returns current theme mode ('dark' or 'light').
- */
-export function getThemeMode(): 'dark' | 'light' {
-  if (typeof window === 'undefined') return 'dark';
-  const mode = localStorage.getItem(THEME_STORAGE_KEY) || document.documentElement.getAttribute('data-mode');
-  return mode === 'light' ? 'light' : 'dark';
-}
-
-/**
- * Sets theme mode ('dark' or 'light') on html attribute and localStorage.
- */
-export function setThemeMode(mode: 'dark' | 'light'): void {
-  if (typeof document === 'undefined') return;
-  document.documentElement.setAttribute('data-mode', mode);
-  if (mode === 'light') {
-    document.documentElement.classList.add('light');
-    document.documentElement.classList.remove('dark');
-  } else {
-    document.documentElement.classList.add('dark');
-    document.documentElement.classList.remove('light');
-  }
-  localStorage.setItem(THEME_STORAGE_KEY, mode);
-  window.dispatchEvent(new CustomEvent('corvus_theme_changed', { detail: mode }));
-}
-
-/**
- * Toggles theme mode between dark and light.
- */
-export function toggleThemeMode(): 'dark' | 'light' {
-  const next = getThemeMode() === 'dark' ? 'light' : 'dark';
-  setThemeMode(next);
-  return next;
-}
-
-// Auto-initialize stored scale & theme on load
 if (typeof window !== 'undefined') {
   const initialScale = getMotionScale();
   if (initialScale !== 1) {
     document.documentElement.style.setProperty('--motion-scale', String(initialScale));
   }
-  const initialTheme = getThemeMode();
-  setThemeMode(initialTheme);
 }

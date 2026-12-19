@@ -25,9 +25,9 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({ entr
       case 'container':
         if (entry.actionType.includes('start')) return <Play className="w-4 h-4 text-emerald-400" />;
         if (entry.actionType.includes('stop')) return <Square className="w-4 h-4 text-red-400" />;
-        if (entry.actionType.includes('restart')) return <RotateCw className="w-4 h-4 text-indigo-400" />;
+        if (entry.actionType.includes('restart')) return <RotateCw className="w-4 h-4 text-cloud-200" />;
         if (entry.actionType.includes('terminal')) return <Terminal className="w-4 h-4 text-cyan-400" />;
-        return <Layers className="w-4 h-4 text-indigo-400" />;
+        return <Layers className="w-4 h-4 text-cloud-200" />;
       case 'alert':
         return <AlertTriangle className="w-4 h-4 text-amber-400" />;
       case 'security':
@@ -35,7 +35,7 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({ entr
       case 'uptime':
         return <Clock className="w-4 h-4 text-cyan-400" />;
       default:
-        return <Activity className="w-4 h-4 text-[#9ba0b5]" />;
+        return <Activity className="w-4 h-4 text-text-secondary" />;
     }
   };
 
@@ -46,7 +46,7 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({ entr
     if (entry.actionType.includes('start') || entry.actionType.includes('resolved') || entry.actionType.includes('heal')) {
       return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
     }
-    return 'bg-white/5 text-[#9ba0b5] border-white/10';
+    return 'bg-white/5 text-text-secondary border-white/10';
   };
 
   const formattedDate = new Date(entry.createdAt).toLocaleString(undefined, {

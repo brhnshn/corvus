@@ -1,3 +1,4 @@
+using Corvus.Shared;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -11,98 +12,47 @@ public partial class AgentDockerClient
 {
     private static readonly TimeSpan ComposeUpTimeout = TimeSpan.FromMinutes(10);
 
-    private async Task<DockerRpcResponse> HandleComposeRpcActionAsync(string action, DockerRpcRequest request, CancellationToken ct)
+    internal void ConfigureComposeEndpoint(System.Diagnostics.ProcessStartInfo startInfo)
     {
-        string projectName = (request.ProjectName ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(projectName) || !ProjectNameRegex.IsMatch(projectName))
+        // Keep the CLI on the same Unix socket as Docker RPC, including the default socket.
+        startInfo.Environment.Remove("DOCKER_CONTEXT");
+        startInfo.Environment["DOCKER_HOST"] = "unix://" + _socketPath;
+    }
+
+    private readonly HostTools _tools = HostTools.Current;
+
+    internal AgentDockerClient(string socketPath, HostTools tools) : this(socketPath) => _tools = tools;
+
+    private async Task<DockerRpcResponse> ReadCapabilitiesAsync(CancellationToken ct)
+    {
+        var tools = _tools;
+        var probes = Task.WhenAll(tools.Systemd, tools.Journal, tools.Compose);
+        bool docker = false;
+        if (File.Exists(_socketPath))
         {
-            return new DockerRpcResponse(Success: false, Message: "Valid ProjectName is required for compose actions.");
-        }
-
-        string baseStacksDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "stacks"));
-        string stackDir = Path.GetFullPath(Path.Combine(baseStacksDir, projectName));
-
-        if (!stackDir.StartsWith(baseStacksDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-        {
-            return new DockerRpcResponse(Success: false, Message: "Path traversal detected in projectName.");
-        }
-
-        Directory.CreateDirectory(stackDir);
-
-        if (action == "compose.save")
-        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(2));
             try
             {
-                if (!string.IsNullOrWhiteSpace(request.FileContent))
-                {
-                    string yamlPath = Path.Combine(stackDir, "compose.yaml");
-                    await File.WriteAllTextAsync(yamlPath, request.FileContent, Encoding.UTF8, ct);
-                }
-
-                if (request.EnvContent != null)
-                {
-                    string envPath = Path.Combine(stackDir, ".env");
-                    await File.WriteAllTextAsync(envPath, request.EnvContent, Encoding.UTF8, ct);
-                }
-
-                return new DockerRpcResponse(Success: true, Message: $"Compose configuration saved for project {projectName}.");
+                docker = HostTools.IsInventory(await SendDockerHttpRawAsync("GET", HostTools.InventoryProbe, limit.Token));
             }
-            catch (Exception ex)
-            {
-                return new DockerRpcResponse(Success: false, Message: $"Failed to save compose files: {ex.Message}");
-            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException
+                or HttpRequestException or OperationCanceledException or UnauthorizedAccessException
+                or SocketException or NotSupportedException or ArgumentException or JsonException) { }
         }
 
-        if (action == "compose.up")
-        {
-            try
-            {
-                string yamlPath = Path.Combine(stackDir, "compose.yaml");
-                if (!File.Exists(yamlPath))
-                {
-                    yamlPath = Path.Combine(stackDir, "docker-compose.yml");
-                }
-
-                var psi = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "docker",
-                    Arguments = File.Exists(yamlPath) ? $"compose -f \"{yamlPath}\" up -d" : "compose up -d",
-                    WorkingDirectory = stackDir,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-
-                using var proc = System.Diagnostics.Process.Start(psi);
-                if (proc == null)
-                {
-                    return new DockerRpcResponse(Success: false, Message: "Failed to start docker compose process.");
-                }
-
-                // stdout ve stderr eşzamanlı okunur (sıralı okuma boru tamponu dolunca kilitlenir); takılan süreç süre aşımında öldürülür
-                var result = await ProcessOutputReader.ReadToEndAsync(proc, ComposeUpTimeout, ct);
-
-                string output = string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut : $"{result.StdOut}\n{result.StdErr}".Trim();
-                if (result.TimedOut)
-                {
-                    return new DockerRpcResponse(Success: false, Message: $"compose up timed out after {ComposeUpTimeout.TotalMinutes:0} minutes and was terminated.\n{output}".Trim());
-                }
-
-                bool success = proc.ExitCode == 0;
-                return new DockerRpcResponse(Success: success, Message: output);
-            }
-            catch (Exception ex)
-            {
-                return new DockerRpcResponse(Success: false, Message: $"Failed to execute compose up: {ex.Message}");
-            }
-        }
-
-        return new DockerRpcResponse(Success: false, Message: $"Unknown compose action: {action}");
+        await probes.WaitAsync(ct);
+        // managed.up requires the Docker CLI plugin, unlike the Hub's standalone fallback.
+        bool files = docker && OperatingSystem.IsLinux();
+        return new(true, Capabilities: new(docker, files && await tools.Compose == ComposeCommand.Plugin,
+            await tools.Systemd, await tools.Journal, files, docker && TerminalEnabled, docker, AssetManagement: docker && !DockerReadOnly, DockerReadOnly: DockerReadOnly));
     }
 
     private async Task<DockerRpcResponse> HandleSystemdRpcActionAsync(string action, DockerRpcRequest request, CancellationToken ct)
     {
+        // Older agents return "Unknown systemd action" even without a Docker socket.
+        if (action == "systemd.capabilities") return await ReadCapabilitiesAsync(ct);
+        if (!HostTools.SystemdEnabled) return new DockerRpcResponse(Success: false, Message: "Systemd is disabled.");
         if (!OperatingSystem.IsLinux())
         {
             return new DockerRpcResponse(Success: false, Message: "Systemd is only supported on Linux hosts.");
@@ -127,8 +77,10 @@ public partial class AgentDockerClient
                 using var proc = System.Diagnostics.Process.Start(psi);
                 if (proc == null) return new DockerRpcResponse(Success: false, Message: "Failed to start systemctl.");
 
-                string stdOut = await proc.StandardOutput.ReadToEndAsync(ct);
-                await proc.WaitForExitAsync(ct);
+                var output = await ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(9), ct);
+                if (output.TimedOut || proc.ExitCode != 0)
+                    return new(false, output.TimedOut ? "Command timed out." : output.StdErr.Trim());
+                string stdOut = output.StdOut;
 
                 return new DockerRpcResponse(Success: true, Message: stdOut);
             }
@@ -142,7 +94,7 @@ public partial class AgentDockerClient
                 }
 
                 string cmdAction = (request.ContainerId ?? "restart").Trim().ToLowerInvariant();
-                if (cmdAction is not ("start" or "stop" or "restart"))
+                if (cmdAction is not ("start" or "stop" or "restart" or "enable" or "disable"))
                 {
                     return new DockerRpcResponse(Success: false, Message: "Invalid action.");
                 }
@@ -156,17 +108,26 @@ public partial class AgentDockerClient
                     CreateNoWindow = true
                 };
                 psi.ArgumentList.Add(cmdAction);
+                psi.ArgumentList.Add("--");
                 psi.ArgumentList.Add(unitName);
 
                 using var proc = System.Diagnostics.Process.Start(psi);
                 if (proc == null) return new DockerRpcResponse(Success: false, Message: "Failed to start systemctl.");
 
-                string err = await proc.StandardError.ReadToEndAsync(ct);
-                await proc.WaitForExitAsync(ct);
+                var output = await ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(14), ct);
+                if (output.TimedOut) return new(false, "Action timed out. Outcome unknown.");
+                string err = output.StdErr;
 
                 return proc.ExitCode == 0
                     ? new DockerRpcResponse(Success: true, Message: $"Unit {unitName} {cmdAction} executed.")
                     : new DockerRpcResponse(Success: false, Message: err);
+            }
+
+            if (action == "systemd.journal")
+            {
+                var page = await JournalReader.ReadAsync(request.ProjectName ?? "", request.JournalCursor,
+                    request.TailLines ?? 100, ct);
+                return new(true, Logs: page.Logs, JournalCursor: page.Cursor);
             }
 
             if (action == "systemd.logs")
@@ -177,7 +138,7 @@ public partial class AgentDockerClient
                     return new DockerRpcResponse(Success: false, Message: "Invalid unit name.");
                 }
 
-                int tail = request.TailLines ?? 100;
+                int tail = Math.Clamp(request.TailLines ?? 100, 1, 1000);
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "journalctl",
@@ -195,8 +156,10 @@ public partial class AgentDockerClient
                 using var proc = System.Diagnostics.Process.Start(psi);
                 if (proc == null) return new DockerRpcResponse(Success: false, Message: "Failed to start journalctl.");
 
-                string stdOut = await proc.StandardOutput.ReadToEndAsync(ct);
-                await proc.WaitForExitAsync(ct);
+                var output = await ProcessOutputReader.ReadToEndAsync(proc, TimeSpan.FromSeconds(9), ct);
+                if (output.TimedOut || proc.ExitCode != 0)
+                    return new(false, output.TimedOut ? "Command timed out." : output.StdErr.Trim());
+                string stdOut = output.StdOut;
 
                 var lines = stdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
                 return new DockerRpcResponse(Success: true, Logs: lines);

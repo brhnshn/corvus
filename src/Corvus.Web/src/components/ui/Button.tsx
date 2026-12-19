@@ -20,8 +20,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 /**
- * ObsidianUI Tactile Button with micro-press scale(0.96) physics,
- * cloud white accent styling, and inline spinner loading morph.
+ * Preserve the accessible button name during loading.
  */
 export const Button: React.FC<ButtonProps> = ({
   variant = 'default',
@@ -61,11 +60,15 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       className={`${variantClass} ${sizeClass} ${className}`}
+      aria-busy={isLoading || undefined}
       disabled={disabled || isLoading}
       {...props}
     >
       {isLoading ? (
-        <span className="spinner" aria-hidden="true" />
+        <>
+          <span className="spinner" aria-hidden="true" />
+          <span className="sr-only">{children}</span>
+        </>
       ) : (
         <>
           {icon && (

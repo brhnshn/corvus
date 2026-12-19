@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { systemdApi } from '../../api/systemd';
 import { systemsApi } from '../../api/systems';
 import type { SystemdUnitDto, SystemSummaryDto } from '../../types';
@@ -6,22 +6,29 @@ import { useI18n } from '../../i18n';
 import { useToast } from '../../components/ui/ToastContext';
 import { useLoadEffect } from '../../hooks/useLoadEffect';
 import { useActiveSystem } from '../../hooks/useActiveSystem';
-import { DEFAULT_SYSTEM_ID } from '../../hooks/activeSystemStore';
+import { DEFAULT_SYSTEM_ID, getActiveSystemId } from '../../hooks/activeSystemStore';
 import { filterSystemdUnits, countUnitsByState, type SystemdUnitFilter } from './systemdUnits.utils';
 
 interface UseSystemdUnitsOptions {
   isAdmin: boolean;
+  canRead?: boolean;
+  canReadLogs?: boolean;
 }
 
 /** Systemd API'sinde yerel host 'local' ile temsil edilir; merkezi store ise 'local-host' kullanır. */
 const SYSTEMD_LOCAL_ID = 'local';
 
 /** Systemd birimlerinin yüklenmesi, journalctl logları ve birim kontrol aksiyonlarını yönetir. */
-export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
+export const useSystemdUnits = ({ isAdmin, canRead = true, canReadLogs = isAdmin }: UseSystemdUnitsOptions) => {
   const { t } = useI18n();
   const toast = useToast();
+  const reportLoadError = useRef(() => {});
+  useEffect(() => {
+    reportLoadError.current = () => toast.error(t("services.systemdActionFailed"));
+  }, [toast, t]);
 
-  const [units, setUnits] = useState<SystemdUnitDto[]>([]);
+  const [snapshot, setSnapshot] = useState<{ id: string; units: SystemdUnitDto[] }>();
+  const sequence = useRef({ units: 0, generation: 0, logs: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
@@ -31,6 +38,7 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
   const [systems, setSystems] = useState<SystemSummaryDto[]>([]);
   const { systemId: storeSystemId, setActiveSystem } = useActiveSystem();
   const activeSystemId = storeSystemId === DEFAULT_SYSTEM_ID ? SYSTEMD_LOCAL_ID : storeSystemId;
+  const units = useMemo(() => snapshot?.id === activeSystemId ? snapshot.units : [], [snapshot, activeSystemId]);
   const setActiveSystemId = useCallback((id: string) => {
     if (id === SYSTEMD_LOCAL_ID) {
       setActiveSystem(DEFAULT_SYSTEM_ID);
@@ -46,6 +54,65 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [logLines, setLogLines] = useState<number>(100);
   const [logsCopied, setLogsCopied] = useState(false);
+
+  const [follow, setFollow] = useState<'off' | 'live' | 'unsupported' | 'failed'>('off');
+  const controller = useRef<AbortController | null>(null);
+  const poll = useRef<number | undefined>(undefined);
+  const cancelJournal = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    window.clearTimeout(poll.current);
+    ++sequence.current.logs;
+  }, []);
+
+  const closeLogs = () => {
+    cancelJournal();
+    setLogsModalUnit(null);
+    setFollow('off');
+    setLogs([]);
+    setLoadingLogs(false);
+  };
+
+  const toggleFollow = () => {
+    cancelJournal();
+    if (follow === 'live' || !logsModalUnit || !canReadLogs || getActiveSystemId() !== storeSystemId) {
+      setFollow('off');
+      return;
+    }
+    const unit = logsModalUnit;
+    const abort = new AbortController();
+    controller.current = abort;
+    setFollow('live');
+    let cursor: string | undefined;
+    const read = async () => {
+      if (abort.signal.aborted || getActiveSystemId() !== storeSystemId) return;
+      try {
+        const page = await systemdApi.readJournal(unit, logLines, activeSystemId, cursor, abort.signal);
+        if (abort.signal.aborted || getActiveSystemId() !== storeSystemId) return;
+        if (!page) {
+          setFollow('unsupported');
+          return;
+        }
+        const initial = !cursor;
+        if (initial || page.logs.length) {
+          setLogs(previous => {
+            const next = initial ? page.logs : [...previous, ...page.logs].slice(-logLines);
+            let chars = 0;
+            for (let i = next.length - 1; i >= 0; i--) {
+              chars += next[i].length;
+              if (chars > 256 * 1024) return next.slice(i + 1);
+            }
+            return next;
+          });
+        }
+        cursor = page.cursor;
+        poll.current = window.setTimeout(read, 2000);
+      } catch {
+        if (!abort.signal.aborted) setFollow('failed');
+      }
+    };
+    void read();
+  };
 
   // Action loading states
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
@@ -65,56 +132,80 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
       .catch(() => {});
   }, []);
 
+  // The tab remounts on system changes. Reject old completions as well.
+  useEffect(() => {
+    const counters = sequence.current;
+    return () => {
+      ++counters.generation;
+      ++counters.units;
+      cancelJournal();
+    };
+  }, [activeSystemId, cancelJournal, isAdmin]);
+
   const loadUnits = useCallback(async (isManual = false) => {
+    if (!canRead || getActiveSystemId() !== storeSystemId) return;
+    const ticket = ++sequence.current.units;
     if (isManual) setRefreshing(true);
     else setLoading(true);
     try {
       const data = await systemdApi.getUnits(activeSystemId);
-      setUnits(Array.isArray(data) ? data : []);
+      if (ticket === sequence.current.units) setSnapshot({id: activeSystemId, units: Array.isArray(data) ? data : []});
     } catch (err: unknown) {
+      if (ticket !== sequence.current.units) return;
       console.error('Failed to load systemd units', err);
-      toast.error(t('services.systemdActionFailed'));
+      reportLoadError.current();
     } finally {
-      setLoading(false);
-      if (isManual) setRefreshing(false);
+      if (ticket === sequence.current.units) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [activeSystemId, toast, t]);
+  }, [activeSystemId, storeSystemId, canRead]);
 
-  useLoadEffect(loadUnits);
+  useLoadEffect(loadUnits, true);
 
   // Open Logs Modal
   const openLogs = async (unitName: string) => {
+    if (!canReadLogs || getActiveSystemId() !== storeSystemId) return;
+    cancelJournal();
+    setFollow('off');
     setLogsModalUnit(unitName);
+    const ticket = ++sequence.current.logs;
     setLoadingLogs(true);
     setLogs([]);
     setLogsCopied(false);
     try {
       const res = await systemdApi.getLogs(unitName, logLines, activeSystemId);
-      setLogs(res.logs || []);
+      if (ticket === sequence.current.logs) setLogs(res.logs || []);
     } catch (err: unknown) {
+      if (ticket !== sequence.current.logs) return;
       console.error('Failed to fetch journalctl logs', err);
       toast.error(t('services.systemdActionFailed'));
     } finally {
-      setLoadingLogs(false);
+      if (ticket === sequence.current.logs) setLoadingLogs(false);
     }
   };
 
   const reloadLogs = async (lines: number) => {
-    if (!logsModalUnit) return;
+    if (!logsModalUnit || !canReadLogs || getActiveSystemId() !== storeSystemId) return;
+    cancelJournal();
+    setFollow('off');
     setLogLines(lines);
+    const ticket = ++sequence.current.logs;
     setLoadingLogs(true);
     try {
       const res = await systemdApi.getLogs(logsModalUnit, lines, activeSystemId);
-      setLogs(res.logs || []);
+      if (ticket === sequence.current.logs) setLogs(res.logs || []);
     } catch {
+      if (ticket !== sequence.current.logs) return;
       toast.error(t('services.systemdActionFailed'));
     } finally {
-      setLoadingLogs(false);
+      if (ticket === sequence.current.logs) setLoadingLogs(false);
     }
   };
 
   const copyLogsToClipboard = () => {
-    if (!logs.length) return;
+    if (!canReadLogs || !logs.length || getActiveSystemId() !== storeSystemId) return;
     navigator.clipboard.writeText(logs.join('\n'));
     setLogsCopied(true);
     toast.success(t('services.systemdLogsCopied'));
@@ -123,10 +214,12 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
 
   // Unit control action
   const handleUnitAction = async (unitName: string, action: 'start' | 'stop' | 'restart') => {
-    if (!isAdmin) return;
+    if (!isAdmin || getActiveSystemId() !== storeSystemId || !units.some(u => u.name === unitName)) return;
+    const epoch = sequence.current.generation;
     setActionLoading((prev) => ({ ...prev, [unitName]: true }));
     try {
       const res = await systemdApi.controlUnit(unitName, action, activeSystemId);
+      if (epoch !== sequence.current.generation) return;
       if (res.success) {
         toast.success(res.message || t('services.systemdActionSuccess'));
         await loadUnits(false);
@@ -134,11 +227,14 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
         toast.error(res.message || t('services.systemdActionFailed'));
       }
     } catch (err: unknown) {
+      if (epoch !== sequence.current.generation) return;
       console.error(`Failed to execute ${action} on ${unitName}`, err);
       toast.error(t('services.systemdActionFailed'));
     } finally {
-      setActionLoading((prev) => ({ ...prev, [unitName]: false }));
-      setConfirmModal(null);
+      if (epoch === sequence.current.generation) {
+        setActionLoading((prev) => ({ ...prev, [unitName]: false }));
+        setConfirmModal(null);
+      }
     }
   };
 
@@ -160,9 +256,11 @@ export const useSystemdUnits = ({ isAdmin }: UseSystemdUnitsOptions) => {
     systems,
     activeSystemId,
     setActiveSystemId,
-    logsModalUnit,
-    setLogsModalUnit,
-    logs,
+    logsModalUnit: canReadLogs ? logsModalUnit : null,
+    closeLogs,
+    follow,
+    toggleFollow,
+    logs: canReadLogs ? logs : [],
     loadingLogs,
     logLines,
     logsCopied,

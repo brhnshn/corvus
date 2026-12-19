@@ -1,3 +1,5 @@
+import { useActiveSystem } from '../../hooks/useActiveSystem';
+import { useAccess } from '../../hooks/useCapabilities';
 import React, { useState, useMemo } from 'react';
 import { api, type Service } from '../../api/client';
 import { useI18n } from '../../i18n';
@@ -30,7 +32,9 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
 }) => {
   const { t } = useI18n();
   const toast = useToast();
+  const { systemId } = useActiveSystem();
   const isViewer = role === 'viewer';
+  const { allows } = useAccess();
   const effectiveIsAdmin = isAdmin && !isViewer;
 
   const {
@@ -110,7 +114,10 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
       </MotionItem>
 
       {viewMode === 'systemd' ? (
-        <SystemdUnitsTab isAdmin={effectiveIsAdmin} />
+        <SystemdUnitsTab
+          key={JSON.stringify([systemId, effectiveIsAdmin, allows('systemd.read'), allows('systemd.manage'), allows('journal.read')])}
+          isAdmin={effectiveIsAdmin}
+        />
       ) : (
         <>
           {/* 1. Başlık & Arama & Hızlı Aksiyonlar */}
@@ -154,8 +161,8 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({
 
       {/* Yükleniyor Durumu */}
       {loading && services.length === 0 && (
-        <div className="flex flex-col items-center justify-center h-64 text-[#9ba0b5]">
-          <RefreshCw className="w-7 h-7 animate-spin text-[#d5d5dc] mb-3" />
+        <div className="flex flex-col items-center justify-center h-64 text-text-secondary">
+          <RefreshCw className="w-7 h-7 animate-spin text-cloud-200 mb-3" />
           <span className="text-xs font-mono tracking-wider">{t('common.loading')}</span>
         </div>
       )}

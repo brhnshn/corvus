@@ -31,8 +31,8 @@ export const AlertStrip: React.FC<AlertStripProps> = ({
     <div
       className={`alert-strip ${
         isDanger
-          ? '!bg-[var(--status-down-bg)] !border-[rgba(229,83,75,0.25)] text-[#f08a85]'
-          : ''
+          ? '!bg-[var(--status-down-bg)] !border-[rgba(229,83,75,0.25)] text-[var(--status-down)]'
+          : 'text-[var(--status-warn)]'
       } ${className}`}
       role="alert"
     >
@@ -40,7 +40,7 @@ export const AlertStrip: React.FC<AlertStripProps> = ({
         <span className="shrink-0 text-current">
           {icon || <DefaultIcon className="w-4 h-4" />}
         </span>
-        <div className="truncate text-xs sm:text-sm">{message}</div>
+        <div className="break-words min-w-0 text-xs sm:text-sm">{message}</div>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
@@ -49,7 +49,7 @@ export const AlertStrip: React.FC<AlertStripProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="dialog-close p-1 rounded hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             aria-label={t('common.close')}
           >
             <X className="w-3.5 h-3.5" />

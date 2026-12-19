@@ -25,7 +25,7 @@ public class SlackChannelSender : ISlackChannelSender
         if (!NotificationSecurity.ValidateWebhookUrl(webhookUrl, isTr: false, out var err))
         {
             _logger.LogWarning("Slack bildirim gönderimi engellendi: {Error}", err);
-            return;
+            throw new InvalidOperationException("Invalid notification endpoint.");
         }
 
         try
@@ -50,15 +50,13 @@ public class SlackChannelSender : ISlackChannelSender
             """;
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var res = await client.PostAsync(webhookUrl, content, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Slack webhook hata döndü: {StatusCode}", res.StatusCode);
-            }
+            using var res = await client.PostAsync(webhookUrl, content, ct);
+            res.EnsureSuccessStatusCode();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Slack webhook gönderilemedi.");
+            _logger.LogWarning("Notification delivery failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 }

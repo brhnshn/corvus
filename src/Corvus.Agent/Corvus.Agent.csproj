@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <DefineConstants>$(DefineConstants);CORVUS_AGENT</DefineConstants>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -15,4 +16,16 @@
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Shared/RemoteOperations.cs" Link="Shared/RemoteOperations.cs" />
+    <Compile Include="../Shared/HostTools.cs" Link="Shared/HostTools.cs" />
+    <Compile Include="../Shared/LinuxTools*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/JournalReader.cs" Link="Shared/JournalReader.cs" />
+    <Compile Include="../Shared/ComposeProjectPolicy.cs" Link="Shared/ComposeProjectPolicy.cs" />
+    <Compile Include="../Shared/DockerAssets.cs" Link="Shared/DockerAssets.cs" />
+    <Compile Include="../Shared/DockerAssetCommand.cs" Link="Shared/DockerAssetCommand.cs" />
+    <Compile Include="../Shared/ComposeInventory.cs" Link="Shared/ComposeInventory.cs" />
+    <Compile Include="../Shared/ComposeTransaction.cs" Link="Shared/ComposeTransaction.cs" />
+    <Compile Include="../Shared/ManagedFiles.cs" Link="Shared/ManagedFiles.cs" />
+  </ItemGroup>
 </Project>

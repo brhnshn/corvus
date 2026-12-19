@@ -10,12 +10,15 @@ public interface IActivityLogService
     Task FlushAsync();
 }
 
-public class ActivityLogService : IActivityLogService, IDisposable
+public class ActivityLogService : IActivityLogService, IHostedService, IAsyncDisposable
 {
-    private readonly Channel<ActivityLogEntry> _channel;
+    private readonly Channel<(ActivityLogEntry? Item, TaskCompletionSource? Barrier)> _channel;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<ActivityLogService> _logger;
-    private readonly CancellationTokenSource _cts = new();
+    private long _dropped;
+    private long _written;
+    public long Dropped => Interlocked.Read(ref _dropped);
+    public long Written => Interlocked.Read(ref _written);
     private readonly Task _processingTask;
 
     public ActivityLogService(IServiceProvider serviceProvider, ILogger<ActivityLogService> logger)
@@ -23,9 +26,9 @@ public class ActivityLogService : IActivityLogService, IDisposable
         _serviceProvider = serviceProvider;
         _logger = logger;
         // Sıfır bloklama için sınırlandırılmış kanal (BoundedChannel)
-        _channel = Channel.CreateBounded<ActivityLogEntry>(new BoundedChannelOptions(1000)
+        _channel = Channel.CreateBounded<(ActivityLogEntry?, TaskCompletionSource?)>(new BoundedChannelOptions(1000)
         {
-            FullMode = BoundedChannelFullMode.DropOldest
+            FullMode = BoundedChannelFullMode.Wait, SingleReader = true
         });
 
         _processingTask = Task.Run(ProcessQueueAsync);
@@ -46,71 +49,71 @@ public class ActivityLogService : IActivityLogService, IDisposable
             CreatedAt = DateTime.UtcNow
         };
 
-        _channel.Writer.TryWrite(entry);
+        if (!_channel.Writer.TryWrite((entry, null)))
+        {
+            long lost = Interlocked.Increment(ref _dropped);
+            if (lost == 1 || lost % 100 == 0)
+                _logger.LogWarning("Activity queue unavailable. Dropped {Count} events", lost);
+        }
     }
 
     private async Task ProcessQueueAsync()
     {
         var buffer = new List<ActivityLogEntry>(32);
-
-        while (!_cts.Token.IsCancellationRequested)
+        while (await _channel.Reader.WaitToReadAsync())
         {
-            try
+            TaskCompletionSource? barrier = null;
+            while (buffer.Count < 32 && _channel.Reader.TryRead(out var next))
             {
-                if (await _channel.Reader.WaitToReadAsync(_cts.Token))
+                if (next.Barrier != null)
                 {
-                    while (buffer.Count < 32 && _channel.Reader.TryRead(out var item))
-                    {
-                        buffer.Add(item);
-                    }
+                    barrier = next.Barrier;
+                    break;
+                }
+                buffer.Add(next.Item!);
+            }
 
-                    if (buffer.Count > 0)
+            for (int attempt = 1; buffer.Count > 0; attempt++)
+            {
+                try
+                {
+                    using var scope = _serviceProvider.CreateScope();
+                    var repo = scope.ServiceProvider.GetRequiredService<IActivityLogRepository>();
+                    await repo.InsertBatchAsync(buffer);
+                    Interlocked.Add(ref _written, buffer.Count);
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt == 3)
                     {
-                        using var scope = _serviceProvider.CreateScope();
-                        var repo = scope.ServiceProvider.GetRequiredService<IActivityLogRepository>();
-                        await repo.InsertBatchAsync(buffer);
-                        buffer.Clear();
+                        Interlocked.Add(ref _dropped, buffer.Count);
+                        _logger.LogError("Activity batch failed ({Type}), dropped {Count} events", ex.GetType().Name, buffer.Count);
+                        break;
                     }
+                    await Task.Delay(100 * attempt);
                 }
             }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Activity logları veritabanına yazılırken hata oluştu.");
-                buffer.Clear();
-                await Task.Delay(1000, _cts.Token);
-            }
+            buffer.Clear();
+            barrier?.TrySetResult();
         }
     }
 
     public async Task FlushAsync()
     {
-        var buffer = new List<ActivityLogEntry>();
-        while (_channel.Reader.TryRead(out var item))
-        {
-            buffer.Add(item);
-        }
-
-        if (buffer.Count > 0)
-        {
-            using var scope = _serviceProvider.CreateScope();
-            var repo = scope.ServiceProvider.GetRequiredService<IActivityLogRepository>();
-            await repo.InsertBatchAsync(buffer);
-        }
+        var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try { await _channel.Writer.WriteAsync((null, barrier)); }
+        catch (ChannelClosedException) { await _processingTask; return; }
+        await barrier.Task;
     }
 
-    public void Dispose()
+    public Task StartAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken ct)
     {
-        _cts.Cancel();
         _channel.Writer.TryComplete();
-        try
-        {
-            _processingTask.Wait(TimeSpan.FromSeconds(2));
-        }
-        catch { }
-        _cts.Dispose();
+        return _processingTask.WaitAsync(ct);
     }
+
+    public async ValueTask DisposeAsync() => await StopAsync(CancellationToken.None);
 }

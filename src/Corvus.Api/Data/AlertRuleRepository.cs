@@ -55,8 +55,8 @@ public class AlertRuleRepository : IAlertRuleRepository
             CooldownMinutes = r.cooldown_minutes,
             IsEnabled = r.is_enabled == 1,
             IsFiring = r.is_firing == 1,
-            ViolationStartAt = !string.IsNullOrEmpty(r.violation_start_at) && DateTime.TryParse(r.violation_start_at, out var vs) ? vs : null,
-            LastTriggeredAt = !string.IsNullOrEmpty(r.last_triggered_at) && DateTime.TryParse(r.last_triggered_at, out var lt) ? lt : null,
+            ViolationStartAt = !string.IsNullOrEmpty(r.violation_start_at) && DateTimeOffset.TryParse(r.violation_start_at, out var vs) ? vs.UtcDateTime : null,
+            LastTriggeredAt = !string.IsNullOrEmpty(r.last_triggered_at) && DateTimeOffset.TryParse(r.last_triggered_at, out var lt) ? lt.UtcDateTime : null,
             CreatedAt = DateTime.TryParse(r.created_at, out var ca) ? ca : DateTime.UtcNow,
             UpdatedAt = DateTime.TryParse(r.updated_at, out var ua) ? ua : DateTime.UtcNow
         };
@@ -136,6 +136,7 @@ public class AlertRuleRepository : IAlertRuleRepository
                 duration_seconds = @DurationSeconds,
                 cooldown_minutes = @CooldownMinutes,
                 is_enabled = @IsEnabled,
+                is_firing = 0, violation_start_at = NULL, last_triggered_at = NULL,
                 updated_at = @UpdatedAt
             WHERE id = @Id;";
 

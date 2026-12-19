@@ -136,6 +136,7 @@ export function useSystemMetricsStream(targetSystemId?: string): UseSystemMetric
       es.onerror = () => {
         if (!isMountedRef.current) return;
         setIsConnected(false);
+        setError(t('metrics.pollingError'));
         closeEventSource();
 
         failureCountRef.current += 1;
@@ -156,7 +157,7 @@ export function useSystemMetricsStream(targetSystemId?: string): UseSystemMetric
     } catch {
       startFallbackPolling();
     }
-  }, [clearTimers, closeEventSource, resolvedSystemId, startFallbackPolling]);
+  }, [clearTimers, closeEventSource, resolvedSystemId, startFallbackPolling, t]);
 
   useEffect(() => {
     connectSSERef.current = connectSSE;

@@ -11,6 +11,7 @@ import { ResourceLimitsRestartPolicyField } from './ResourceLimitsRestartPolicyF
 export interface ContainerResourceLimitsModalProps {
   isOpen: boolean;
   containerId: string;
+  systemId?: string;
   containerName?: string;
   inspect?: DockerContainerInspectInfo | null;
   onClose: () => void;
@@ -20,6 +21,7 @@ export interface ContainerResourceLimitsModalProps {
 export const ContainerResourceLimitsModal: React.FC<ContainerResourceLimitsModalProps> = ({
   isOpen,
   containerId,
+  systemId,
   containerName,
   inspect,
   onClose,
@@ -36,6 +38,9 @@ export const ContainerResourceLimitsModal: React.FC<ContainerResourceLimitsModal
     setCpuCores,
     memoryMb,
     setMemoryMb,
+    needsSwap,
+    memorySwapMb,
+    setMemorySwapMb,
     restartPolicy,
     setRestartPolicy,
     maxRetries,
@@ -43,7 +48,7 @@ export const ContainerResourceLimitsModal: React.FC<ContainerResourceLimitsModal
     saving,
     errorMessage,
     handleSubmit,
-  } = useContainerResourceLimitsForm({ isOpen, containerId, inspect, onClose, onSuccess });
+  } = useContainerResourceLimitsForm({ isOpen, containerId, systemId, inspect, onClose, onSuccess });
 
   const displayName = containerName ?? containerId.slice(0, 12);
 
@@ -88,6 +93,19 @@ export const ContainerResourceLimitsModal: React.FC<ContainerResourceLimitsModal
           saving={saving}
         />
 
+        {needsSwap && (
+          <div className="space-y-2 text-xs">
+            <label htmlFor="resource-modal-swap" className="font-bold">{t('containers.swapTotal')}</label>
+            <input id="resource-modal-swap" type="number" required step="1" min="-1"
+              aria-describedby="resource-modal-swap-help" disabled={saving}
+              value={memorySwapMb} onChange={event => setMemorySwapMb(event.target.value)}
+              className="w-full px-3.5 py-2 font-mono rounded-xl border border-[var(--border-hairline)]" />
+            <p id="resource-modal-swap-help" className="text-[var(--text-secondary)]">
+              {t('containers.swapHelp', { memory: memoryMb })}
+            </p>
+          </div>
+        )}
+
         <ResourceLimitsRestartPolicyField
           restartPolicy={restartPolicy}
           onRestartPolicyChange={setRestartPolicy}
@@ -110,7 +128,7 @@ export const ContainerResourceLimitsModal: React.FC<ContainerResourceLimitsModal
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-black bg-white hover:bg-white/90 rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
+            className="btn btn-cloud"
           >
             {saving ? (
               <>

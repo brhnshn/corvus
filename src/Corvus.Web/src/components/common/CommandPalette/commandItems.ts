@@ -1,3 +1,8 @@
+import { FolderOpen } from 'lucide-react';
+import { Workflow } from 'lucide-react';
+import { ArchiveRestore } from 'lucide-react';
+import { MonitorCog } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { 
   LayoutDashboard, 
   Grid, 
@@ -18,9 +23,11 @@ import {
 import type { CommandItem } from './types';
 import type { PageId } from '../../Sidebar';
 import { api, invalidateCache } from '../../../api';
-import { setActiveSystem } from '../../../hooks/activeSystemStore';
+import { setActiveSystem, getActiveSystemId } from '../../../hooks/activeSystemStore';
 
 interface GenerateCommandItemsOptions {
+  canReadDocker?: boolean;
+  canManageDocker?: boolean;
   t: (key: any, params?: any) => string;
   onNavigate: (page: PageId, containerId?: string | null, tab?: string | null) => void;
   onRefreshData?: () => void;
@@ -36,9 +43,16 @@ export async function fetchCommandItems({
   t,
   onNavigate,
   onRefreshData,
+  canReadDocker = false,
+  canManageDocker = false,
   toast,
 }: GenerateCommandItemsOptions): Promise<CommandItem[]> {
   const items: CommandItem[] = [
+    { id: 'page-terminal', title: t('nav.terminal'), category: 'pages', icon: SquareTerminal, onSelect: () => onNavigate('terminal') },
+    { id: 'page-system', title: t('nav.system'), category: 'pages', icon: MonitorCog, onSelect: () => onNavigate('system') },
+    { id: 'page-backups', title: t('nav.backups'), category: 'pages', icon: ArchiveRestore, onSelect: () => onNavigate('backups') },
+    { id: 'page-automation', title: t('nav.automation'), category: 'pages', icon: Workflow, onSelect: () => onNavigate('automation') },
+    { id: 'page-files', title: t('nav.files'), category: 'pages', icon: FolderOpen, onSelect: () => onNavigate('files') },
     // Sayfalar
     {
       id: 'page-dashboard',
@@ -146,7 +160,8 @@ export async function fetchCommandItems({
 
   // 1. Konteynerleri API'den dinamik olarak çek ve komutları ekle
   try {
-    const containers = await api.getContainers();
+    const target = getActiveSystemId();
+    const containers = canReadDocker ? await api.getContainers() : [];
     containers.forEach((c) => {
       const name = c.Names?.[0]?.replace(/^\//, '') || c.Id.substring(0, 12);
       const isRunning = c.State === 'running';
@@ -162,7 +177,7 @@ export async function fetchCommandItems({
       });
 
       // Modül 3.1: > restart <container_name> (Geri Al / Undo destekli)
-      items.push({
+      if (canManageDocker) items.push({
         id: `cmd-restart-${c.Id}`,
         title: `> restart ${name}`,
         subtitle: t('commandPalette.restartDesc'),
@@ -170,6 +185,7 @@ export async function fetchCommandItems({
         icon: RotateCw,
         onSelect: async () => {
           try {
+            if (target !== getActiveSystemId()) return;
             await api.restartContainer(c.Id);
             invalidateCache('/containers');
             invalidateCache('/dashboard');
@@ -177,6 +193,7 @@ export async function fetchCommandItems({
               t('commandPalette.containerRestarted', { name }),
               async () => {
                 try {
+                  if (target !== getActiveSystemId()) return;
                   await api.stopContainer(c.Id);
                   invalidateCache('/containers');
                   invalidateCache('/dashboard');

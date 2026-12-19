@@ -40,7 +40,7 @@ public static class StatusPageEndpoints
 
         foreach (var s in publicServices)
         {
-            double uptimePct = uptimePercentages.TryGetValue(s.Id, out double pct) ? pct : 100.0;
+            double? uptimePct = uptimePercentages.TryGetValue(s.Id, out double pct) ? pct : null;
             var recentChecks = recentChecksDict.TryGetValue(s.Id, out var checks) ? checks : [];
 
             if (s.Status == "down") downCount++;

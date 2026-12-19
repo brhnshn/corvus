@@ -12,6 +12,7 @@ import type { EditorTab } from '../useComposeConfig';
 
 interface ComposeModalHeaderProps {
   projectName: string;
+  target: string;
   activeTab: EditorTab;
   onTabChange: (tab: EditorTab) => void;
   composeData: ComposeFileDto | null;
@@ -22,6 +23,7 @@ interface ComposeModalHeaderProps {
 
 export const ComposeModalHeader: React.FC<ComposeModalHeaderProps> = ({
   projectName,
+  target,
   activeTab,
   onTabChange,
   composeData,
@@ -57,6 +59,7 @@ export const ComposeModalHeader: React.FC<ComposeModalHeaderProps> = ({
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {t('containers.composeYamlSubtitle')}
+              <span className="block break-all font-mono text-[var(--cloud-200)]">{target}</span>
             </p>
           </div>
         </div>
@@ -70,6 +73,12 @@ export const ComposeModalHeader: React.FC<ComposeModalHeaderProps> = ({
         </button>
       </div>
 
+      {composeData?.composeFiles && composeData.composeFiles.length > 1 && (
+        <p className="px-5 py-2 text-xs break-all text-[var(--text-secondary)]">
+          {t('inventory.overrides', { files: composeData.composeFiles.join(' → ') })}
+        </p>
+      )}
+
       {/* Dosya Bilgisi & Sekme Seçici */}
       <div className="px-5 py-2.5 bg-[var(--bg-canvas)] border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3 text-xs">
         {/* Sekmeler (YAML vs .env) */}
@@ -80,7 +89,7 @@ export const ComposeModalHeader: React.FC<ComposeModalHeaderProps> = ({
             className={tabClass('yaml')}
           >
             <FileCode2 className="w-3.5 h-3.5" />
-            <span>{t('containers.composeTabYaml')}</span>
+            <span className="break-all">{composeData?.composeFiles?.[0] || t('containers.composeTabYaml')}</span>
             {hasTabWarning && (
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-warn)]" title={t('containers.composeYamlTabWarning')} />
             )}

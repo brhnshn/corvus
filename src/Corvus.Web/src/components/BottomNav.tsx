@@ -1,122 +1,122 @@
-import React from 'react';
+import { pageVisible, useToolScope } from '../hooks/useToolScope';
+import { FolderOpen } from 'lucide-react';
+import { Workflow } from 'lucide-react';
+import { ArchiveRestore } from 'lucide-react';
+import { MonitorCog } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
+import { useRef, useState } from 'react';
 import {
-  LayoutDashboard,
-  Grid,
-  Boxes,
-  Activity,
-  Clock,
-  Server,
-  Settings,
-  History,
-  Rocket,
-  type LucideIcon,
+  Activity, Boxes, X, ChartNoAxesColumn, Clock, Ellipsis, History,
+  LayoutDashboard, LogOut, PanelsTopLeft, RefreshCw, Rocket, Search,
+  Server, Settings, UserRound, type LucideIcon,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import * as Dialog from '@radix-ui/react-dialog';
+import { LanguageSwitch } from './LanguageSwitch';
 import type { PageId } from './Sidebar';
 
 interface BottomNavProps {
   currentPage: PageId;
   onSelectPage: (page: PageId) => void;
+  onOpenCommandPalette?: () => void;
+  onRefresh?: () => void;
+  onLogout?: () => void;
+  isRefreshing?: boolean;
+  systemName?: string;
+  panel?: boolean;
+  switchLayout?: () => void;
 }
 
 interface NavItem {
   id: PageId;
   label: string;
-  full: string;
+  full?: string;
   icon: LucideIcon;
 }
 
-// Seçili sütunun diğerlerine göre genişliği (1fr = pasif sütun)
-const ACTIVE_FR = 3.3;
-
-export const BottomNav: React.FC<BottomNavProps> = ({ currentPage, onSelectPage }) => {
+export function BottomNav({
+  currentPage, onSelectPage, onOpenCommandPalette, onRefresh, isRefreshing,
+  systemName, panel, switchLayout, onLogout,
+}: BottomNavProps) {
   const { t } = useI18n();
-
-  const items: NavItem[] = [
+  const scope = useToolScope();
+  const [open, setOpen] = useState(false);
+  const pendingSearch = useRef(false);
+  const main: NavItem[] = [
+    { id: 'dashboard', label: t('panel.overview'), full: t('nav.dashboard'), icon: LayoutDashboard },
     { id: 'systems', label: t('nav.systems'), full: t('nav.fleet'), icon: Server },
-    { id: 'dashboard', label: t('nav.dashboard'), full: t('nav.dashboard'), icon: LayoutDashboard },
-    { id: 'services', label: t('nav.services'), full: t('nav.services'), icon: Grid },
-    { id: 'containers', label: t('nav.containers'), full: t('nav.containers'), icon: Boxes },
-    { id: 'deployments', label: t('nav.deployments'), full: t('deployments.title'), icon: Rocket },
-    { id: 'metrics', label: t('nav.metricsShort'), full: t('nav.metrics'), icon: Activity },
-    { id: 'uptime', label: t('nav.uptime'), full: t('nav.uptime'), icon: Clock },
-    { id: 'activity', label: t('nav.activityShort'), full: t('nav.activity'), icon: History },
-    { id: 'settings', label: t('nav.settings'), full: t('nav.settings'), icon: Settings },
+    { id: 'containers', label: 'Docker', full: t('nav.containers'), icon: Boxes },
+    { id: 'services', label: t('nav.services'), icon: Activity },
   ];
-
-  const totalFr = items.length - 1 + ACTIVE_FR;
-  const activeIndex = items.findIndex((it) => it.id === currentPage);
-  const active = activeIndex === -1 ? 0 : activeIndex;
-
-  const columns = items.map((_, i) => (i === active ? `${ACTIVE_FR}fr` : '1fr')).join(' ');
-
+  const more: NavItem[] = [
+    { id: 'metrics', label: t('nav.metricsShort'), full: t('nav.metrics'), icon: ChartNoAxesColumn },
+    { id: 'uptime', label: t('nav.uptime'), icon: Clock },
+    { id: 'deployments', label: t('nav.deployments'), icon: Rocket },
+    { id: 'activity', label: t('nav.activityShort'), full: t('nav.activity'), icon: History },
+    { id: 'terminal', label: t('nav.terminal'), icon: SquareTerminal },
+    { id: 'system', label: t('nav.system'), icon: MonitorCog },
+    { id: 'backups', label: t('nav.backups'), icon: ArchiveRestore },
+    { id: 'automation', label: t('nav.automation'), icon: Workflow },
+    { id: 'files', label: t('nav.files'), icon: FolderOpen },
+    { id: 'settings', label: t('nav.settings'), icon: Settings },
+  ];
+  function item({ id, label, full, icon: Icon }: NavItem, inMenu = false) {
+    return (
+      <button key={id} type="button" className={inMenu ? 'du-btn du-btn-ghost' : undefined}
+        aria-current={currentPage === id ? 'page' : undefined} title={full || label}
+        data-nav={id} onClick={() => { setOpen(false); onSelectPage(id); }}>
+        <Icon aria-hidden="true"/><span className={inMenu ? undefined : 'du-dock-label'}>{label}</span>
+      </button>
+    );
+  }
   return (
-    <nav
-      aria-label={t('nav.navigation')}
-      className="
-        fixed inset-x-2.5 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-[520px] lg:hidden
-        h-16 rounded-full p-1.5 select-none
-        bg-[#1b1d2a]/85 backdrop-blur-2xl backdrop-saturate-[1.9]
-        border border-white/15
-        shadow-[0_10px_30px_rgba(0,0,0,.6),inset_0_1px_0_rgba(255,255,255,.22)]
-      "
-    >
-      <div className="relative h-full">
-        {/* Kayan hap */}
-        <span
-          aria-hidden
-          className="
-            absolute inset-y-0 rounded-full bg-[#d5d5dc]
-            transition-[left] duration-[550ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none
-          "
-          style={{
-            width: `${(ACTIVE_FR / totalFr) * 100}%`,
-            left: `${(active / totalFr) * 100}%`,
-          }}
-        />
-
-        {/* Sekmeler */}
-        <ul
-          className="
-            relative grid h-full
-            transition-[grid-template-columns] duration-[550ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none
-          "
-          style={{ gridTemplateColumns: columns }}
-        >
-          {items.map(({ id, label, full, icon: Icon }, i) => {
-            const isActive = i === active;
-            return (
-              <li key={id} className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => onSelectPage(id)}
-                  aria-label={full}
-                  aria-current={isActive ? 'page' : undefined}
-                  title={full}
-                  className={`
-                    flex h-full w-full items-center justify-center overflow-hidden whitespace-nowrap rounded-full
-                    text-[13px] font-semibold outline-none cursor-pointer
-                    transition-[color,transform] duration-300 active:scale-90
-                    focus-visible:ring-2 focus-visible:ring-[#d5d5dc] focus-visible:ring-offset-0
-                    ${isActive ? 'text-[#1b1d2a]' : 'text-[#9ba0b5] hover:text-[#e5e7eb]'}
-                  `}
-                >
-                  <Icon className="size-[20px] shrink-0" strokeWidth={2} />
-                  <span
-                    className={`
-                      overflow-hidden transition-[max-width,opacity,margin] duration-[550ms]
-                      ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none
-                      ${isActive ? 'ml-1.5 max-w-[110px] opacity-100' : 'ml-0 max-w-0 opacity-0'}
-                    `}
-                  >
-                    {label}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </nav>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <nav className="du-dock cv-dock" aria-label={t('nav.navigation')}>
+        {main.map(entry => item(entry))}
+        <Dialog.Trigger type="button"
+          className={currentPage === 'profile' || more.some(entry => entry.id === currentPage)
+            ? 'dock-more du-dock-active' : 'dock-more'}>
+          <Ellipsis aria-hidden="true"/><span className="du-dock-label">{t('panel.more')}</span>
+        </Dialog.Trigger>
+      </nav>
+      <Dialog.Portal>
+        <Dialog.Overlay className="cv-scrim"/>
+        <Dialog.Content className="cv-drawer" onCloseAutoFocus={(event) => {
+          // Release the drawer's focus trap before focusing the command palette.
+          if (pendingSearch.current && onOpenCommandPalette) {
+            pendingSearch.current = false;
+            event.preventDefault();
+            onOpenCommandPalette();
+          }
+        }}>
+          <div className="flex justify-between items-center gap-2 mb-3">
+            <div className="min-w-0">
+              <Dialog.Title className="font-semibold text-lg">{t('panel.more')}</Dialog.Title>
+              <Dialog.Description className="text-xs truncate">{systemName || t('nav.navigation')}</Dialog.Description>
+            </div>
+            <Dialog.Close className="du-btn du-btn-circle du-btn-ghost" aria-label={t('common.close')}><X/></Dialog.Close>
+          </div>
+          <div className="dock-grid">
+            {more.filter(entry => pageVisible(entry.id, scope)).map(entry => item(entry, true))}
+            {item({ id: 'profile', label: t('nav.profileShort'), icon: UserRound }, true)}
+          </div>
+          <div className="dock-tools">
+            {onOpenCommandPalette && <button type="button" onClick={() => { pendingSearch.current = true; setOpen(false); }}>
+              <Search />{t('common.search')}</button>}
+            {onRefresh && <button type="button" disabled={isRefreshing} onClick={() => { setOpen(false); onRefresh(); }}>
+              <RefreshCw />{t('common.refresh')}</button>}
+            {switchLayout && <button type="button" onClick={() => { setOpen(false); switchLayout(); }}>
+              <PanelsTopLeft />{panel ? t('panel.classic') : t('panel.preview')}</button>}
+            <a href="/status" target="_blank" rel="noopener noreferrer">{t('nav.liveStatus')} ↗</a>
+            <LanguageSwitch />
+            {onLogout && (
+              <Dialog.Close type="button" onClick={onLogout}>
+                <LogOut aria-hidden="true" />{t('nav.logout')}
+              </Dialog.Close>
+            )}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
-};
+}

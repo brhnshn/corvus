@@ -12,6 +12,8 @@ public class DeploymentEngineTests : IDisposable
 {
     private class MockDeploymentHttpClient : DockerServiceTests.FakeDockerHttpClient
     {
+        private readonly Dictionary<string, string> _names = new();
+        private readonly HashSet<string> _stopped = new();
         public bool ShouldPullFail { get; set; }
         public bool ShouldStartCrash { get; set; }
         public bool ShouldStartFail { get; set; }
@@ -54,15 +56,15 @@ public class DeploymentEngineTests : IDisposable
             var info = new DockerContainerInspectInfo
             {
                 Id = containerId,
-                Name = "/my-service",
-                Image = "sha256:current123",
+                Name = _names.GetValueOrDefault(containerId, "/my-service"),
+                Image = containerId == "new_created_container_id" ? "sha256:new789" : "sha256:current123",
                 Config = new DockerContainerConfig
                 {
                     Image = "redis:7-alpine"
                 },
                 State = new DockerContainerState
                 {
-                    Running = !(ShouldStartCrash && containerId == "new_created_container_id"),
+                    Running = !_stopped.Contains(containerId) && !(ShouldStartCrash && containerId == "new_created_container_id"),
                     ExitCode = ShouldStartCrash && containerId == "new_created_container_id" ? 1 : 0
                 }
             };
@@ -82,17 +84,21 @@ public class DeploymentEngineTests : IDisposable
         public override Task<DockerActionResult> StopContainerAsync(string containerId, CancellationToken cancellationToken = default)
         {
             StopCount++;
+            _stopped.Add(containerId);
             return Task.FromResult(new DockerActionResult(true, "Stopped"));
         }
 
         public override Task<DockerActionResult> RenameContainerAsync(string containerId, string newName, CancellationToken cancellationToken = default)
         {
             RenameCount++;
+            _names[containerId] = "/" + newName;
             return Task.FromResult(new DockerActionResult(true, "Renamed"));
         }
 
         public override Task<DockerContainerCreateResponse?> CreateContainerAsync(string? name, DockerContainerCreateRequest request, CancellationToken cancellationToken = default)
         {
+            _stopped.Add("new_created_container_id");
+            if (name != null) _names["new_created_container_id"] = "/" + name;
             return Task.FromResult<DockerContainerCreateResponse?>(new DockerContainerCreateResponse { Id = "new_created_container_id" });
         }
 
@@ -103,6 +109,7 @@ public class DeploymentEngineTests : IDisposable
             {
                 return Task.FromResult(new DockerActionResult(false, "Bind for 0.0.0.0:3001 failed: port is already allocated"));
             }
+            _stopped.Remove(containerId);
             return Task.FromResult(new DockerActionResult(true, "Started"));
         }
 
@@ -118,7 +125,7 @@ public class DeploymentEngineTests : IDisposable
         }
     }
 
-    private class MockDeploymentRepo : IDeploymentRepository
+    internal class MockDeploymentRepo : IDeploymentRepository
     {
         public readonly Dictionary<string, DeploymentRecord> Records = new();
 
@@ -176,7 +183,7 @@ public class DeploymentEngineTests : IDisposable
         }
     }
 
-    private class MockBroadcaster : IEventBroadcaster
+    internal class MockBroadcaster : IEventBroadcaster
     {
         public readonly List<(string Type, string Json)> Broadcasts = new();
 
@@ -412,7 +419,7 @@ public class DeploymentEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task StartScratchDeploymentAsync_WhenExistingDeadContainerPresent_PurgesAndContinues()
+    public async Task StartScratchDeploymentAsync_WhenExistingContainerIsNotOwned_RejectsWithoutDeletion()
     {
         var client = new MockDeploymentHttpClient();
         var repo = new MockDeploymentRepo();
@@ -425,9 +432,9 @@ public class DeploymentEngineTests : IDisposable
             ContainerName: "dead_container"
         );
 
-        var record = await engine.StartScratchDeploymentAsync(req, "tester");
-        Assert.NotNull(record);
-        Assert.True(client.DeleteCount > 0, "Old dead container should have been purged before starting scratch deploy.");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.StartScratchDeploymentAsync(req, "tester"));
+        Assert.Equal(0, client.DeleteCount);
+        Assert.False(lockMgr.IsLocked("name:dead_container"));
     }
 
     public void Dispose() { }

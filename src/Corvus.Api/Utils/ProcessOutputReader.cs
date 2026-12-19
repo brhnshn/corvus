@@ -14,11 +14,28 @@ public static class ProcessOutputReader
 {
     private static readonly TimeSpan DrainAfterKillTimeout = TimeSpan.FromSeconds(5);
 
+    private static async Task<string> DrainAsync(StreamReader reader)
+    {
+        const int maxChars = 1024 * 1024;
+        var output = new System.Text.StringBuilder();
+        var buffer = new char[8192];
+        bool truncated = false;
+        int count;
+        while ((count = await reader.ReadAsync(buffer.AsMemory())) != 0)
+        {
+            int keep = Math.Min(count, maxChars - output.Length);
+            output.Append(buffer, 0, keep);
+            truncated |= keep != count;
+        }
+        if (truncated) output.Append("\n[output truncated]");
+        return output.ToString();
+    }
+
     public static async Task<ProcessOutput> ReadToEndAsync(Process process, TimeSpan timeout, CancellationToken ct)
     {
         // Okumalar çağıranın token'ına bağlanmaz: süreç bitince veya öldürülünce borular kapanır ve okumalar kendiliğinden tamamlanır
-        Task<string> stdOutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        Task<string> stdErrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        Task<string> stdOutTask = DrainAsync(process.StandardOutput);
+        Task<string> stdErrTask = DrainAsync(process.StandardError);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(timeout);
@@ -29,20 +46,21 @@ public static class ProcessOutputReader
             await Task.WhenAll(stdOutTask, stdErrTask).WaitAsync(timeoutCts.Token);
             return new ProcessOutput(stdOutTask.Result, stdErrTask.Result, TimedOut: false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
         }
 
         try
         {
-            await Task.WhenAll(stdOutTask, stdErrTask).WaitAsync(DrainAfterKillTimeout, CancellationToken.None);
+            await Task.WhenAll(stdOutTask, stdErrTask, process.WaitForExitAsync()).WaitAsync(DrainAfterKillTimeout, CancellationToken.None);
         }
         catch
         {
             // Torun süreçler boruyu açık tutuyorsa elde olan çıktıyla devam edilir
         }
 
+        ct.ThrowIfCancellationRequested();
         return new ProcessOutput(
             stdOutTask.IsCompletedSuccessfully ? stdOutTask.Result : string.Empty,
             stdErrTask.IsCompletedSuccessfully ? stdErrTask.Result : string.Empty,

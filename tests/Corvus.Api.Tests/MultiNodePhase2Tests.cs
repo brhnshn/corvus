@@ -92,7 +92,7 @@ public class MultiNodePhase2Tests : IDisposable
         var rpcResponse = new DockerRpcResponse(Success: true, Message: "Container started");
 
         // Even if unknown correlation id, should not throw
-        manager.HandleRpcResponse(correlationId, rpcResponse);
+        manager.HandleRpcResponse(systemId, null!, correlationId, rpcResponse);
     }
 
     public void Dispose()

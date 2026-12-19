@@ -21,7 +21,7 @@ export interface ObsidianAreaChartProps {
 
 export const ObsidianAreaChart: React.FC<ObsidianAreaChartProps> = ({
   data,
-  color = '#34d399',
+  color = 'var(--status-up)',
   height = 200,
   min = 0,
   max,
@@ -31,6 +31,7 @@ export const ObsidianAreaChart: React.FC<ObsidianAreaChartProps> = ({
   ariaLabel,
 }) => {
   const { t } = useI18n();
+  const gradId = React.useId();
   const effectiveEmptyMessage = emptyMessage ?? t('metrics.emptyData');
   const effectiveAriaLabel = ariaLabel ?? t('metrics.chartAriaLabel');
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -158,7 +159,6 @@ export const ObsidianAreaChart: React.FC<ObsidianAreaChartProps> = ({
     );
   }
 
-  const gradId = `obsidian-chart-grad-${color.replace(/[^a-zA-Z0-9]/g, '')}`;
   const activePoint = hoverIndex !== null && hoverIndex < data.length ? data[hoverIndex] : null;
   const activeCoord = hoverIndex !== null && hoverIndex < coords.length ? coords[hoverIndex] : null;
 

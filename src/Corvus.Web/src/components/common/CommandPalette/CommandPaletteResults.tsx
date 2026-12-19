@@ -19,7 +19,7 @@ export const CommandPaletteResults: React.FC<CommandPaletteResultsProps> = ({
 
   if (items.length === 0) {
     return (
-      <div className="py-12 text-center text-xs text-[#9ba0b5]">
+      <div className="py-12 text-center text-xs text-text-secondary">
         {t('commandPalette.noResults')}
       </div>
     );
@@ -46,7 +46,7 @@ export const CommandPaletteResults: React.FC<CommandPaletteResultsProps> = ({
     <div className="max-h-80 overflow-y-auto p-2 space-y-3">
       {Object.entries(grouped).map(([category, catItems]) => (
         <div key={category} className="space-y-1">
-          <div className="px-2.5 py-1 text-[10px] font-mono font-semibold tracking-wider text-[#9ba0b5] uppercase">
+          <div className="px-2.5 py-1 text-[10px] font-mono font-semibold tracking-wider text-text-secondary uppercase">
             {categoryTitles[category] || category}
           </div>
           {catItems.map((item) => {
@@ -63,13 +63,13 @@ export const CommandPaletteResults: React.FC<CommandPaletteResultsProps> = ({
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-left ${
                   isSelected
                     ? 'bg-white/10 text-white shadow-xs'
-                    : 'text-[#eceef6] hover:bg-white/[0.06]'
+                    : 'text-text-primary hover:bg-white/[0.06]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
                     className={`p-1.5 rounded-lg shrink-0 ${
-                      isSelected ? 'bg-white/20 text-white' : 'bg-white/[0.06] text-[#9ba0b5]'
+                      isSelected ? 'bg-white/20 text-white' : 'bg-white/[0.06] text-text-secondary'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -77,7 +77,7 @@ export const CommandPaletteResults: React.FC<CommandPaletteResultsProps> = ({
                   <div className="truncate">
                     <div className="font-medium truncate">{item.title}</div>
                     {item.subtitle && (
-                      <div className="text-[10px] text-[#9ba0b5] truncate">
+                      <div className="text-[10px] text-text-secondary truncate">
                         {item.subtitle}
                       </div>
                     )}
@@ -85,7 +85,7 @@ export const CommandPaletteResults: React.FC<CommandPaletteResultsProps> = ({
                 </div>
 
                 {item.shortcut && (
-                  <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[9px] font-mono rounded-md bg-white/10 border border-white/15 text-[#9ba0b5]">
+                  <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[9px] font-mono rounded-md bg-white/10 border border-white/15 text-text-secondary">
                     {item.shortcut}
                   </kbd>
                 )}

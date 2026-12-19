@@ -5,67 +5,24 @@
 
 </div>
 
-# Design Sistemi — Self-Hosted Dashboard
+# Kuzgun · Corvus tasarım sistemi
 
-## 1. Genel Yaklaşım
+Panel, giriş, herkese açık durum sayfası ve diyalog pencereleri tek koyu tema kullanır. İki genel bakış düzeni de aynı temayı paylaşır. Ekranlar yalıtılmış örnek verilerle oluşturuldu.
 
-- Koyu tema varsayılan (açık tema opsiyonel, v2)
-- Teknik/pro his: monitoring panellerinde endüstri standardı koyu arayüz
-- Renk, durum bilgisini taşıyan fonksiyonel bir katman — dekoratif değil
+![Kuzgun](screenshots/dashboard-tr.png)
 
----
+## Ortak bileşenler
 
-## 2. Renk Paleti
+| Kaynak | Sorumluluk |
+|---|---|
+| [tokens.css](../src/Corvus.Web/src/kuzgun/tokens.css) | Zemin #08080b, kart #111116, metin #ededf2, birincil eylem #cbd2da. |
+| [shell.css](../src/Corvus.Web/src/kuzgun/shell.css) | Kaydırılabilir menü, 40 piksel satır ve aynı yükseklikte seçim zemini. |
+| [controls.css](../src/Corvus.Web/src/kuzgun/controls.css) | Butonlar, form alanları, seçimler, devre dışı durum ve klavye odağı. |
+| [overview.css](../src/Corvus.Web/src/kuzgun/overview.css) | Kaynak kartları, saatlik grafik ve duyarlı envanter. CPU bulut grisi, RAM turkuaz. |
 
-### Koyu Tema (varsayılan)
+[Ortak bileşenleri](../src/Corvus.Web/src/components/ui) kullanın. İstekleri [API katmanında](../src/Corvus.Web/src/api) tutun. Durumu renkle birlikte yazıyla gösterin. Klavye odağını, azaltılmış hareketi ve iki dildeki metinleri 390 piksel genişlikte ve kısa masaüstü ekranında kontrol edin. Eksik ölçümü sıfır göstermeyin.
 
-| Kullanım | Renk | Hex |
-|---|---|---|
-| Ana arkaplan | Çok koyu lacivert-gri | `#0f1117` |
-| Yüzey / kart arkaplanı | Bir ton açık gri | `#1a1d29` |
-| Yüzey (hover/ikinci katman) | `#1e2130` |
-| Ayırıcı çizgiler (border) | `#2a2e3f` |
-| Ana metin | `#e5e7eb` |
-| İkincil metin | `#9ca3af` |
-
-### Vurgu Renkleri (Accent)
-
-| Kullanım | Renk | Hex |
-|---|---|---|
-| Ana accent | Soluk gümüş / platin | `#d4d4d8` |
-| İkincil accent | Daha parlak metalik gümüş (hover/vurgu) | `#e4e4e7` |
-| Accent üstü metin (dolgulu buton içi) | Koyu arkaplan tonu | `#0f1117` |
-
-> Gümüş/platin, kuzgun tüyünün parlak/cilalı yansımasını çağrıştırıyor ve monokrom sistemde tek "parlak nokta" olacak şekilde tasarlandı. Durum renkleriyle hiçbir tonda çakışmıyor.
-
-### Durum Renkleri (sabit, evrensel)
-
-| Durum | Renk | Hex |
-|---|---|---|
-| Sağlıklı / çalışıyor | Yeşil | `#22c55e` |
-| Uyarı / degraded | Turuncu | `#f59e0b` |
-| Kritik / down | Kırmızı | `#ef4444` |
-| Bilinmiyor / izlenmiyor | Gri | `#6b7280` |
-
----
-
-## 3. Tipografi
-
-| Kullanım | Font | Örnek |
-|---|---|---|
-| Başlıklar, arayüz metni | Sans-serif | Inter, Geist |
-| Sayısal metrikler (CPU %, RAM, uptime) | Monospace | JetBrains Mono, Fira Code |
-
----
-
-## 4. Bileşen Prensipleri
-
-- **Kartlar:** Yuvarlatılmış köşe (8–12px), hafif border (`#2a2e3f`), sade gölge
-- **Durum rozetleri:** Küçük nokta + renk (yeşil/sarı/kırmızı/gri), metinle birlikte
-- **Grafikler:** Accent rengini (gümüş/platin) kullan, durum renklerini eşik/alarm çizgileri için kullan
-- **Butonlar:** Ana aksiyon → gümüş dolgulu (`#0f1117` koyu metin ile), ikincil aksiyon → sadece border/outline
-
----
+<img alt="Kuzgun mobile" width="320" src="screenshots/mobile-tr.png" />
 
 ## 5. Logo
 

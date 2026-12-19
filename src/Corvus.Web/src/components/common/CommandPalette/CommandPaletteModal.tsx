@@ -107,7 +107,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     >
       <div
         ref={modalRef}
-        className="w-full max-w-xl bg-[#1b1d2a] border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-modal-card"
+        className="w-full max-w-xl bg-bg-active border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-modal-card"
       >
         <CommandPaletteInput
           value={query}
@@ -126,7 +126,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onMouseEnterItem={(idx) => setSelectedIndex(idx)}
         />
 
-        <div className="px-4 py-2 border-t border-white/10 bg-[#0d0e15]/40 flex items-center justify-between text-[11px] text-[#9ba0b5]">
+        <div className="px-4 py-2 border-t border-white/10 bg-bg-canvas/40 flex items-center justify-between text-[11px] text-text-secondary">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="px-1 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[9px] mr-1">↑↓</kbd> {t('commandPalette.navigate')}

@@ -24,8 +24,8 @@ export const ContainersEmptyStates: React.FC<ContainersEmptyStatesProps> = ({
   // Yükleniyor Durumu
   if (loading && total === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 text-[#9ba0b5]">
-        <RefreshCw className="w-7 h-7 animate-spin text-[#d5d5dc] mb-3" />
+      <div className="flex flex-col items-center justify-center h-64 text-text-secondary">
+        <RefreshCw className="w-7 h-7 animate-spin text-cloud-200 mb-3" />
         <span className="text-xs font-mono tracking-wider">{t('common.loading')}</span>
       </div>
     );

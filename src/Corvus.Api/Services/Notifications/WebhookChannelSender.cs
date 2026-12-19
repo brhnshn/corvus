@@ -25,7 +25,7 @@ public class WebhookChannelSender : IWebhookChannelSender
         if (!NotificationSecurity.ValidateWebhookUrl(webhookUrl, isTr: false, out var err))
         {
             _logger.LogWarning("Generic webhook bildirim gönderimi engellendi: {Error}", err);
-            return;
+            throw new InvalidOperationException("Invalid notification endpoint.");
         }
 
         try
@@ -44,15 +44,13 @@ public class WebhookChannelSender : IWebhookChannelSender
             """;
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-            var res = await client.PostAsync(webhookUrl, content, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Generic webhook hata döndü: {StatusCode}", res.StatusCode);
-            }
+            using var res = await client.PostAsync(webhookUrl, content, ct);
+            res.EnsureSuccessStatusCode();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Generic webhook çağrısı başarısız oldu.");
+            _logger.LogWarning("Notification delivery failed ({Type}).", ex.GetType().Name);
+            throw;
         }
     }
 }

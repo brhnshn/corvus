@@ -66,7 +66,7 @@ export interface PublicService {
   category?: string;
   status: string;
   sslExpiryDays?: number;
-  uptimePercentage: number;
+  uptimePercentage: number | null;
   recentChecks: { id: number; status: string; responseTimeMs?: number; checkedAt: string }[];
 }
 

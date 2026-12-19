@@ -66,8 +66,9 @@ public class SystemContainerCacheEntity
     public string? Image { get; set; }
     public string State { get; set; } = "unknown";
     public string? Status { get; set; }
-    public double CpuPercent { get; set; }
-    public long MemoryBytes { get; set; }
+    public double? CpuPercent { get; set; }
+    public long? MemoryBytes { get; set; }
+    public string? ComposeProject { get; set; }
     public string PortsJson { get; set; } = "[]";
     public string UpdatedAt { get; set; } = string.Empty;
 }
@@ -158,13 +159,34 @@ public record DockerRpcRequest(
     int? TailLines = 100,
     string? ProjectName = null,
     string? FileContent = null,
-    string? EnvContent = null
+    string? EnvContent = null,
+    long? ExpiresAtUnixMs = null,
+    string? JournalCursor = null,
+    string? ComposeRevision = null,
+    ResourceLimits? Limits = null,
+    bool HasAdminSession = false,
+    HostControl? Control = null,
+    Corvus.Shared.DockerAssetCommand? AssetCommand = null
 );
+
+public record AgentCapabilities(bool Docker, bool Compose, bool Systemd, bool Journal, bool ComposeFiles,
+    bool Terminal = false, bool Resources = false, bool AssetManagement = false, bool DockerReadOnly = false);
 
 public record DockerRpcResponse(
     bool Success,
     string? Message = null,
-    List<string>? Logs = null
+    List<string>? Logs = null,
+    ContainerStatsDto? Stats = null,
+    string? JournalCursor = null,
+    string? ComposeRevision = null,
+    string? FileContent = null,
+    string? EnvContent = null,
+    AgentCapabilities? Capabilities = null,
+    ResourceLimits? Limits = null,
+    Corvus.Shared.ComposeProjectSummary[]? Projects = null,
+    string[]? ComposeFiles = null,
+    Corvus.Shared.DockerAsset[]? Assets = null,
+    HostInventory? Inventory = null
 );
 
 public record SystemDownsampledPoint(
@@ -182,5 +204,9 @@ public record AgentTunnelMessage(
     AgentTelemetryPayload? Telemetry,
     DockerRpcRequest? DockerReq = null,
     DockerRpcResponse? DockerRes = null,
-    string? Error = null
+    string? Error = null,
+    byte[]? Chunk = null,
+    int? Part = null,
+    int? Parts = null,
+    TerminalFrame? Terminal = null
 );

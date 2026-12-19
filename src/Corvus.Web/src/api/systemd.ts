@@ -23,6 +23,25 @@ export const systemdApi = {
     });
   },
 
+  readJournal: async (unit: string, lines: number, systemId: string, cursor: string | undefined,
+    signal: AbortSignal): Promise<(SystemdLogsDto & { cursor?: string }) | null> => {
+    const query = new URLSearchParams({ lines: String(lines) });
+    if (cursor) query.set('cursor', cursor);
+    const url = `/api/v1/systems/${encodeURIComponent(systemId)}/systemd/${encodeURIComponent(unit)}/logs/live?${query}`;
+    const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal,
+      headers: { 'X-System-Id': systemId === 'local' ? 'local-host' : systemId } });
+    if (res.status === 501) return null;
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('corvus_unauthorized'));
+    if (!res.ok) throw new Error(`Journal HTTP ${res.status}`);
+    const page = await res.json();
+    if (page.unit !== unit || !Array.isArray(page.logs) || page.logs.length > lines ||
+        !page.logs.every((line: unknown) => typeof line === 'string') ||
+        (page.logs.length
+          ? typeof page.cursor !== 'string' || !page.cursor || page.cursor === cursor
+          : (page.cursor ?? undefined) !== cursor)) throw new Error('Invalid journal page');
+    return page;
+  },
+
   getLogs: (
     unitName: string,
     lines: number = 100,

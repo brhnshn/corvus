@@ -59,17 +59,17 @@ export const IncidentsTab: React.FC = () => {
 
       {/* Incidents List */}
       {loading && incidents.length === 0 ? (
-        <div className="text-center py-16 text-[#9ba0b5] flex flex-col items-center gap-3">
-          <RefreshCw className="w-6 h-6 animate-spin text-[#d5d5dc]" />
+        <div className="text-center py-16 text-text-secondary flex flex-col items-center gap-3">
+          <RefreshCw className="w-6 h-6 animate-spin text-cloud-200" />
           <p className="text-sm">{t('common.loading')}</p>
         </div>
       ) : filteredIncidents.length === 0 ? (
         <div className="text-center py-16 surface border border-white/10 rounded-2xl p-8 space-y-3">
-          <Info className="w-10 h-10 text-[#9ba0b5] mx-auto opacity-50" />
-          <h4 className="text-sm font-semibold text-[#eceef6]">
+          <Info className="w-10 h-10 text-text-secondary mx-auto opacity-50" />
+          <h4 className="text-sm font-semibold text-text-primary">
             {subFilter === 'resolved' ? t('incidents.noResolvedIncidents') : t('incidents.noActiveIncidents')}
           </h4>
-          <p className="text-xs text-[#9ba0b5] max-w-sm mx-auto">
+          <p className="text-xs text-text-secondary max-w-sm mx-auto">
             {t('incidents.subtitle')}
           </p>
         </div>

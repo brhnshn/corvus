@@ -11,6 +11,11 @@ public interface ISystemMetricCollector
 
 public class SystemMetricCollector : ISystemMetricCollector
 {
+    // Linux /proc/net points to the calling process. PID 1 in the host mount
+    // identifies the host network namespace even from a bridged container.
+    private static string ProcPath(string path) =>
+        Directory.Exists("/host/proc") ? "/host/proc/" + (path == "net/dev" ? "1/net/dev" : path) : "/proc/" + path;
+
     private long _lastNetRx = 0;
     private long _lastNetTx = 0;
     private DateTime _lastNetTime = DateTime.UtcNow;
@@ -45,11 +50,11 @@ public class SystemMetricCollector : ISystemMetricCollector
     private float GetCpuUsagePercent()
     {
         // Linux /proc/stat CPU hesaplama (Delta tabanlı)
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists("/proc/stat"))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists(ProcPath("stat")))
         {
             try
             {
-                using var reader = new StreamReader("/proc/stat");
+                using var reader = new StreamReader(ProcPath("stat"));
                 string? firstLine = reader.ReadLine();
                 if (!string.IsNullOrWhiteSpace(firstLine) && firstLine.StartsWith("cpu "))
                 {
@@ -90,14 +95,14 @@ public class SystemMetricCollector : ISystemMetricCollector
 
     private static (long Used, long Total) GetRamUsageBytes()
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists("/proc/meminfo"))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists(ProcPath("meminfo")))
         {
             try
             {
                 long totalKb = 0;
                 long availableKb = 0;
 
-                foreach (var line in File.ReadLines("/proc/meminfo"))
+                foreach (var line in File.ReadLines(ProcPath("meminfo")))
                 {
                     if (line.StartsWith("MemTotal:"))
                     {
@@ -188,11 +193,11 @@ public class SystemMetricCollector : ISystemMetricCollector
         long currentRx = 0;
         long currentTx = 0;
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists("/proc/net/dev"))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists(ProcPath("net/dev")))
         {
             try
             {
-                foreach (var line in File.ReadLines("/proc/net/dev").Skip(2))
+                foreach (var line in File.ReadLines(ProcPath("net/dev")).Skip(2))
                 {
                     var parts = line.Split(':', StringSplitOptions.TrimEntries);
                     if (parts.Length == 2 && !parts[0].StartsWith("lo"))
@@ -232,11 +237,11 @@ public class SystemMetricCollector : ISystemMetricCollector
 
     private static (float Load1, float Load5, float Load15) GetLoadAverages()
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists("/proc/loadavg"))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && File.Exists(ProcPath("loadavg")))
         {
             try
             {
-                string text = File.ReadAllText("/proc/loadavg");
+                string text = File.ReadAllText(ProcPath("loadavg"));
                 var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length >= 3 &&
                     float.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out float l1) &&

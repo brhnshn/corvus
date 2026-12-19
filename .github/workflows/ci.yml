@@ -7,21 +7,21 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: write
+  contents: read
   packages: write
 
 jobs:
   backend-test:
-    name: Backend .NET 9 Tests
+    name: Backend .NET 10 Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup .NET 9
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore Dependencies
         run: dotnet restore tests/Corvus.Api.Tests/Corvus.Api.Tests.csproj
@@ -45,12 +45,24 @@ jobs:
             exit 1
           fi
 
+      - name: Check optional Linux host access
+        run: |
+          for f in deploy/host-access/*.sh; do bash -n "$f"; done
+          python3 -I deploy/host-access/test_units.py
+          docker compose -f docker-compose.yml config -q
+
+      - name: Exercise MCP against a disposable loopback Hub
+        run: python3 -B tests/Mcp/acceptance.py
+
   frontend-build:
     name: Frontend React Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Verify deployment gate and installation examples
+        run: python3 -B -m unittest discover -s tests/Workflow -p '*_test.py'
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -65,11 +77,15 @@ jobs:
 
       - name: Build Frontend
         working-directory: src/Corvus.Web
-        run: npm run build
+        run: |
+          npm run lint
+          npm run test -- --maxWorkers=2
+          npm run build
 
   release-and-deploy:
     name: Release, Docker Build & Deploy
     runs-on: ubuntu-latest
+    concurrency: corvus-publish
     needs: [backend-test, frontend-build]
     if: github.repository_owner == 'brhnshn' && github.ref == 'refs/heads/main'
     steps:
@@ -89,63 +105,22 @@ jobs:
           print(m.group(1) if m else '1.6.3')
           ")
           SHORT_SHA=$(git rev-parse --short HEAD)
-          TAG_NAME="v${VERSION}"
+          echo "docker_tags=ghcr.io/brhnshn/corvus:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "agent_docker_tags=ghcr.io/brhnshn/corvus-agent:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-          if git rev-parse "$TAG_NAME" >/dev/null 2>&1 || git ls-remote --tags origin "refs/tags/$TAG_NAME" | grep -q "$TAG_NAME"; then
-            echo "is_new_tag=false" >> $GITHUB_OUTPUT
-            echo "docker_tags=ghcr.io/brhnshn/corvus:latest,ghcr.io/brhnshn/corvus:sha-${SHORT_SHA}" >> $GITHUB_OUTPUT
-            echo "agent_docker_tags=ghcr.io/brhnshn/corvus-agent:latest,ghcr.io/brhnshn/corvus-agent:sha-${SHORT_SHA}" >> $GITHUB_OUTPUT
-          else
-            echo "is_new_tag=true" >> $GITHUB_OUTPUT
-            echo "docker_tags=ghcr.io/brhnshn/corvus:latest,ghcr.io/brhnshn/corvus:${VERSION},ghcr.io/brhnshn/corvus:sha-${SHORT_SHA}" >> $GITHUB_OUTPUT
-            echo "agent_docker_tags=ghcr.io/brhnshn/corvus-agent:latest,ghcr.io/brhnshn/corvus-agent:${VERSION},ghcr.io/brhnshn/corvus-agent:sha-${SHORT_SHA}" >> $GITHUB_OUTPUT
-          fi
-
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "tag=${TAG_NAME}" >> $GITHUB_OUTPUT
-          echo "short_sha=${SHORT_SHA}" >> $GITHUB_OUTPUT
-
-      - name: Create and Push Git Tag
-        if: steps.build_meta.outputs.is_new_tag == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "${{ steps.build_meta.outputs.tag }}" -m "Release ${{ steps.build_meta.outputs.tag }}"
-          git push origin "${{ steps.build_meta.outputs.tag }}"
-
-      - name: Extract Release Notes from CHANGELOG.md
-        if: steps.build_meta.outputs.is_new_tag == 'true'
-        run: |
-          python3 -c "
-          import re
-
-          with open('CHANGELOG.md', 'r', encoding='utf-8') as f:
-              text = f.read()
-
-          pattern = r'##\s*\[(.*?)\][^\n]*\n(.*?)(?=\n---\s*\n|\n##\s*\[|\Z)'
-          match = re.search(pattern, text, re.DOTALL)
-          notes = match.group(2).strip() if match else ''
-
-          if not notes:
-              notes = 'Routine bug fixes and maintenance improvements.'
-
-          notes += '\n\n---\n**Full Changelog**: https://github.com/brhnshn/corvus/blob/main/CHANGELOG.md'
-
-          with open('RELEASE_BODY.md', 'w', encoding='utf-8') as out:
-              out.write(notes)
-          "
-
-      - name: Create GitHub Release
-        if: steps.build_meta.outputs.is_new_tag == 'true'
-        uses: softprops/action-gh-release@v2
+      - name: Check deployment settings
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.build_meta.outputs.tag }}
-          name: Corvus ${{ steps.build_meta.outputs.tag }}
-          body_path: RELEASE_BODY.md
-          draft: false
-          prerelease: false
+          CORVUS_READY_URL: ${{ vars.CORVUS_READY_URL }}
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          DEPLOY_PAYLOAD: ${{ secrets.DEPLOY_PAYLOAD }}
+        run: |
+          test -n "$DEPLOY_URL" && test -n "$DEPLOY_TOKEN" && test -n "$DEPLOY_PAYLOAD" || exit 1
+          [[ "$CORVUS_READY_URL" == https://* ]]
+
+      - name: Reject superseded main revisions
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -158,6 +133,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and Push Docker Image (Corvus Hub)
+        id: hub
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -165,11 +141,13 @@ jobs:
           push: true
           tags: ${{ steps.build_meta.outputs.docker_tags }}
           build-args: |
+            APP_BUILD=${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
             APP_VERSION=${{ steps.build_meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Build and Push Docker Image (Corvus Agent)
+        id: agent
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -177,37 +155,41 @@ jobs:
           push: true
           tags: ${{ steps.build_meta.outputs.agent_docker_tags }}
           build-args: |
+            APP_BUILD=${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
             APP_VERSION=${{ steps.build_meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Trigger Server Deploy
+      - name: Archive native debug symbols
         run: |
-          SUCCESS=0
-          for i in 1 2 3; do
-            echo "Attempt $i: Triggering server deploy webhook..."
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${{ secrets.DEPLOY_URL }}" \
-              -H "Authorization: Bearer ${{ secrets.DEPLOY_TOKEN }}" \
-              -H "Content-Type: application/json" \
-              -d '${{ secrets.DEPLOY_PAYLOAD }}' \
-              --connect-timeout 15 \
-              --max-time 60 || echo "000")
-
-            echo "Deploy webhook attempt $i response status: $HTTP_STATUS"
-            if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 400 ]; then
-              echo "Deploy webhook successfully triggered!"
-              SUCCESS=1
-              break
-            else
-              echo "Attempt $i failed with HTTP status $HTTP_STATUS."
-              if [ $i -lt 3 ]; then
-                echo "Waiting 10 seconds before retry..."
-                sleep 10
-              fi
-            fi
+          for file in Dockerfile Dockerfile.agent; do
+            docker buildx build --file "$file" --target symbols \
+              --build-arg APP_VERSION="${{ steps.build_meta.outputs.version }}" \
+              --output type=local,dest="debug/$file" .
           done
 
-          if [ $SUCCESS -ne 1 ]; then
-            echo "::error::Deploy webhook failed after 3 attempts."
-            exit 1
-          fi
+      - name: Verify runtime binaries and matching native symbols
+        env:
+          HUB_IMAGE: ghcr.io/brhnshn/corvus@${{ steps.hub.outputs.digest }}
+          AGENT_IMAGE: ghcr.io/brhnshn/corvus-agent@${{ steps.agent.outputs.digest }}
+          EXPECTED: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash .github/verify-artifacts.sh
+
+      - name: Save debug symbols for this build
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-symbols-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: debug/**/*.dbg
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Deploy Hub and promote agent after readiness
+        env:
+          HUB_IMAGE: ghcr.io/brhnshn/corvus@${{ steps.hub.outputs.digest }}
+          AGENT_IMAGE: ghcr.io/brhnshn/corvus-agent@${{ steps.agent.outputs.digest }}
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          DEPLOY_PAYLOAD: ${{ secrets.DEPLOY_PAYLOAD }}
+          CORVUS_READY_URL: ${{ vars.CORVUS_READY_URL }}
+          EXPECTED_BUILD: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash .github/deploy-and-promote.sh

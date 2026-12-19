@@ -14,7 +14,7 @@ public static partial class ContainersEndpoints
         {
             var result = await docker.ExecuteSystemPruneAsync(request, ct);
             return Results.Json(result, CorvusJsonSerializerContext.Default.DockerPruneResult);
-        }).RequireAdmin();
+        }).RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
 
         group.MapGet("/system-df", async (IDockerService docker, CancellationToken ct) =>
         {
@@ -22,13 +22,13 @@ public static partial class ContainersEndpoints
             return df != null 
                 ? Results.Json(df, CorvusJsonSerializerContext.Default.DockerSystemDfResponse)
                 : Results.Json(new GenericApiResponse(false, "Docker disk kullanım analizi alınamadı."), CorvusJsonSerializerContext.Default.GenericApiResponse, statusCode: 500);
-        }).RequireAdmin();
+        }).RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
 
         group.MapPost("/prune/selective", async (DockerSelectivePruneRequest request, IDockerService docker, CancellationToken ct) =>
         {
             var result = await docker.ExecuteSelectivePruneAsync(request, ct);
             return Results.Json(result, CorvusJsonSerializerContext.Default.DockerSelectivePruneResult);
-        }).RequireAdmin();
+        }).RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
 
         group.MapGet("/stats-summary", async (
             HttpContext httpContext,
@@ -46,20 +46,16 @@ public static partial class ContainersEndpoints
 
             if (systemId != "local-host")
             {
-                var edgeContainers = ringBuffer.GetCachedContainers(systemId);
-                if (edgeContainers.Count == 0)
-                {
-                    edgeContainers = await systemRepo.GetCachedContainersAsync(systemId);
-                }
+                var edgeContainers = ringBuffer.GetInventory(systemId) ?? await systemRepo.GetCachedContainersAsync(systemId);
 
                 var statsDict = new Dictionary<string, ContainerStatsDto>();
                 foreach (var c in edgeContainers)
                 {
-                    if (string.IsNullOrWhiteSpace(c.ContainerId)) continue;
+                    if (string.IsNullOrWhiteSpace(c.ContainerId) || c.CpuPercent == null || c.MemoryBytes == null) continue;
                     statsDict[c.ContainerId] = new ContainerStatsDto(
                         ContainerId: c.ContainerId,
-                        CpuPercent: c.CpuPercent,
-                        MemoryUsageBytes: c.MemoryBytes,
+                        CpuPercent: c.CpuPercent.Value,
+                        MemoryUsageBytes: c.MemoryBytes.Value,
                         MemoryLimitBytes: 0,
                         MemoryPercent: 0,
                         NetworkRxBytes: 0,
@@ -76,8 +72,7 @@ public static partial class ContainersEndpoints
         group.MapGet("/{id}/stats", async (
             string id, 
             IDockerService docker, 
-            ITelemetryRingBuffer ringBuffer,
-            ISystemRepository systemRepo,
+            ISystemTunnelManager tunnelManager,
             HttpContext httpContext,
             CancellationToken ct) =>
         {
@@ -87,27 +82,11 @@ public static partial class ContainersEndpoints
 
             if (systemId != "local-host")
             {
-                var edgeContainers = ringBuffer.GetCachedContainers(systemId);
-                if (edgeContainers.Count == 0)
-                {
-                    edgeContainers = await systemRepo.GetCachedContainersAsync(systemId);
-                }
-                var match = edgeContainers.FirstOrDefault(c => c.ContainerId.Equals(id, StringComparison.OrdinalIgnoreCase) 
-                    || (!string.IsNullOrEmpty(c.ContainerId) && c.ContainerId.StartsWith(id, StringComparison.OrdinalIgnoreCase)));
-                if (match != null)
-                {
-                    var dto = new ContainerStatsDto(
-                        ContainerId: match.ContainerId,
-                        CpuPercent: match.CpuPercent,
-                        MemoryUsageBytes: match.MemoryBytes,
-                        MemoryLimitBytes: 0,
-                        MemoryPercent: 0,
-                        NetworkRxBytes: 0,
-                        NetworkTxBytes: 0
-                    );
-                    return Results.Json(dto, CorvusJsonSerializerContext.Default.ContainerStatsDto);
-                }
-                return Results.NotFound(new GenericApiResponse(false, "Stats alınamadı veya container çalışmıyor."));
+                var result = await tunnelManager.SendDockerRequestAsync(systemId, new DockerRpcRequest("stats", id));
+                if (result.Success && result.Stats?.ContainerId == id)
+                    return Results.Json(result.Stats, CorvusJsonSerializerContext.Default.ContainerStatsDto);
+                return Results.Json(new GenericApiResponse(false, "Uzak ölçüm alınamadı."),
+                    CorvusJsonSerializerContext.Default.GenericApiResponse, statusCode: 502);
             }
 
             var stats = await docker.GetContainerStatsAsync(id, ct);
@@ -139,81 +118,73 @@ public static partial class ContainersEndpoints
                 {
                     return Results.Json(new ContainerLogsDto(id, rpcResp.Logs), CorvusJsonSerializerContext.Default.ContainerLogsDto);
                 }
-                return Results.Json(new ContainerLogsDto(id, new List<string> { rpcResp.Message ?? "Uç sunucudan loglar alınamadı." }), CorvusJsonSerializerContext.Default.ContainerLogsDto);
+                return Results.Json(new GenericApiResponse(false, "Uç sunucudan loglar alınamadı."), CorvusJsonSerializerContext.Default.GenericApiResponse, statusCode: 502);
             }
 
             var lines = await docker.GetContainerLogsAsync(id, limit, ct);
             return Results.Json(new ContainerLogsDto(id, lines), CorvusJsonSerializerContext.Default.ContainerLogsDto);
         });
 
-        group.MapGet("/{id}/logs/stream", async (string id, int? tail, HttpContext context, IDockerService docker, CancellationToken ct) =>
+        group.MapGet("/{id}/logs/stream", StreamContainerLogsAsync)
+            .AddEndpointFilter<LocalDockerFilter>();
+    }
+
+    public static async Task StreamContainerLogsAsync(string id, int? tail, HttpContext context,
+        IDockerHttpClient docker, ILoggerFactory loggerFactory, CancellationToken ct)
+    {
+        var response = context.Response;
+        response.ContentType = "text/event-stream";
+        response.Headers.CacheControl = "no-store";
+        response.Headers["X-Accel-Buffering"] = "no";
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct, context.RequestAborted);
+        using var write = new SemaphoreSlim(1, 1);
+        long sequence = 0;
+        async Task Send(string payload)
         {
-            context.Response.Headers.ContentType = "text/event-stream";
-            context.Response.Headers.CacheControl = "no-cache";
-            context.Response.Headers.Connection = "keep-alive";
-
-            async Task WriteSseLineAsync(string rawLine)
+            await write.WaitAsync(lifetime.Token);
+            try
             {
-                var subLines = rawLine.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-                foreach (var subLine in subLines)
-                {
-                    await context.Response.WriteAsync($"data: {subLine}\n", ct);
-                }
-                await context.Response.WriteAsync("\n", ct);
+                await response.WriteAsync(payload, lifetime.Token);
+                await response.Body.FlushAsync(lifetime.Token);
             }
+            finally { write.Release(); }
+        }
 
-            int limit = tail.GetValueOrDefault(50);
-            var initialLines = await docker.GetContainerLogsAsync(id, limit, ct);
-            var seenLines = new HashSet<string>(initialLines);
-
-            foreach (var line in initialLines)
+        async Task Heartbeat()
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            try
             {
-                await WriteSseLineAsync(line);
+                while (await timer.WaitForNextTickAsync(lifetime.Token)) await Send(": ping\n\n");
             }
-            await context.Response.Body.FlushAsync(ct);
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (IOException) { lifetime.Cancel(); }
+        }
 
-            while (!ct.IsCancellationRequested)
+        Task ping = Task.CompletedTask;
+        try
+        {
+            await docker.FollowLogsAsync(id, tail ?? 50, async () =>
             {
-                try
-                {
-                    await Task.Delay(2000, ct);
-                    var latest = await docker.GetContainerLogsAsync(id, 50, ct);
-                    if (latest.Count > 0)
-                    {
-                        var newLines = new List<string>();
-                        foreach (var line in latest)
-                        {
-                            if (seenLines.Add(line))
-                            {
-                                newLines.Add(line);
-                            }
-                        }
-
-                        if (newLines.Count > 0)
-                        {
-                            foreach (var line in newLines)
-                            {
-                                await WriteSseLineAsync(line);
-                            }
-                            await context.Response.Body.FlushAsync(ct);
-                        }
-
-                        // Bellek şişmesini engelle: 1000'i geçerse en son satırları koru
-                        if (seenLines.Count > 1000)
-                        {
-                            seenLines.Clear();
-                            foreach (var line in latest)
-                            {
-                                seenLines.Add(line);
-                            }
-                        }
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+                await Send("event: ready\ndata: {}\n\n");
+                ping = Heartbeat();
+            }, line => Send($"id: {++sequence}\ndata: {line}\n\n"), lifetime.Token);
+            await Send("event: closed\ndata: eof\n\n");
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            loggerFactory.CreateLogger("DockerLogs").LogWarning(ex, "Docker log stream ended unexpectedly.");
+            if (!lifetime.IsCancellationRequested)
+            {
+                try { await Send("event: closed\ndata: error\n\n"); }
+                catch (Exception error) when (error is IOException or OperationCanceledException) { }
             }
-        });
+        }
+        finally
+        {
+            lifetime.Cancel();
+            await ping;
+        }
     }
 }

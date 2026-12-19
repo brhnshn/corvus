@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Corvus.Api.Models;
+using Corvus.Api.Models.Systems;
+using Corvus.Api.Services.Systems;
 using Corvus.Api.Services;
 
 namespace Corvus.Api.Endpoints;
@@ -39,10 +41,6 @@ public static partial class ContainersEndpoints
                                statusCode: result.StatusCode == 200 ? 400 : result.StatusCode);
         }).RequireAdmin();
 
-        group.MapPatch("/{id}/resources", HandleUpdateResourcesAsync).RequireAdmin();
-        group.MapPost("/{id}/resources", HandleUpdateResourcesAsync).RequireAdmin();
-        group.MapPost("/{id}/update-config", HandleUpdateResourcesAsync).RequireAdmin();
-
         group.MapGet("/{id}/check-update", async (string id, IDockerService docker, CancellationToken ct) =>
         {
             var updateInfo = await docker.CheckContainerUpdateAsync(id, ct);
@@ -76,7 +74,7 @@ public static partial class ContainersEndpoints
                                CorvusJsonSerializerContext.Default.GenericApiResponse, 
                                statusCode: result.StatusCode == 200 ? 400 : result.StatusCode);
         }).AddEndpointFilter<CorvusAuthFilter>()
-          .RequireAdmin();
+          .RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
     }
 
     private static async Task<IResult> HandleUpdateResourcesAsync(
@@ -84,6 +82,7 @@ public static partial class ContainersEndpoints
         ContainerResourceUpdateRequest request,
         IDockerService docker,
         IEventBroadcaster broadcaster,
+        ISystemTunnelManager tunnels, IAuthService auth,
         IActivityLogService? activityLogger,
         ILoggerFactory loggerFactory,
         HttpContext httpContext,
@@ -94,16 +93,28 @@ public static partial class ContainersEndpoints
             return Results.BadRequest(new GenericApiResponse(false, "Konteyner ID boş olamaz."));
         }
 
-        var result = await docker.UpdateContainerConfigAsync(id, request, ct);
-        if (!result.Success)
+        var target = ComposeEndpoints.Target(httpContext.Request);
+        if (target == null) return ResourceError(400);
+        string? message = null;
+        bool remote = target != "local-host";
+        if (remote)
         {
-            return Results.Json(
-                new GenericApiResponse(false, result.Message ?? "Konteyner kaynak limitleri güncellenemedi."),
-                CorvusJsonSerializerContext.Default.GenericApiResponse,
-                statusCode: result.StatusCode == 200 ? 400 : result.StatusCode);
+            if (!auth.IsAuthEnabled) return ResourceError(403);
+            var changes = new ResourceLimits(request.CpuCores, request.MemoryMb, request.MemorySwapMb,
+                request.RestartPolicy, request.MaximumRetryCount);
+            var error = await RemoteResourcesAsync(target, id, changes, tunnels, ct);
+            if (error != null) return error;
         }
-
-        docker.InvalidateContainersCache();
+        else
+        {
+            var result = await docker.UpdateContainerConfigAsync(id, request, ct);
+            if (!result.Success)
+                return Results.Json(new GenericApiResponse(false, result.Message ?? "Konteyner kaynak limitleri güncellenemedi."),
+                    CorvusJsonSerializerContext.Default.GenericApiResponse,
+                    statusCode: result.StatusCode == 200 ? 400 : result.StatusCode);
+            message = result.Message;
+            docker.InvalidateContainersCache();
+        }
 
         var username = httpContext.User.Identity?.Name ?? httpContext.Items["Corvus_User"] as string ?? "system";
         var ip = httpContext.Connection.RemoteIpAddress?.ToString();
@@ -115,18 +126,18 @@ public static partial class ContainersEndpoints
             Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(id),
             Corvus.Api.Utils.SecuritySanitizer.SanitizeLog(detailsJson));
 
-        activityLogger?.Log(username, "container.update_resources", "container", id, detailsJson, ip);
+        activityLogger?.Log(username, "container.update_resources", "container", id, detailsJson, ip, systemId: target);
 
         var eventPayload = new ContainerResourcesUpdatedEventPayload(
             id,
             request.CpuCores,
             request.MemoryMb,
             request.RestartPolicy,
-            request.MaximumRetryCount
+            request.MaximumRetryCount, target
         );
         var payloadJson = JsonSerializer.Serialize(eventPayload, CorvusJsonSerializerContext.Default.ContainerResourcesUpdatedEventPayload);
         broadcaster.Broadcast("container_resources_updated", payloadJson);
 
-        return Results.Ok(new GenericApiResponse(true, result.Message ?? "Konteyner kaynak limitleri başarıyla güncellendi."));
+        return Results.Ok(new GenericApiResponse(true, message ?? "Konteyner kaynak limitleri başarıyla güncellendi."));
     }
 }

@@ -28,9 +28,9 @@ export const SystemsTable: React.FC<SystemsTableProps> = ({
   onDeleteSystem,
 }) => {
   return (
-    <div className="border border-[var(--border-hairline)] rounded-[var(--radius-md)] bg-[var(--bg-canvas)] overflow-hidden shadow-2xl">
-      <div className="overflow-x-auto no-scrollbar">
-        <table className="w-full border-collapse min-w-[1400px] text-left">
+    <div className="border border-[var(--border-hairline)] rounded-[var(--radius-md)] bg-bg-card overflow-hidden">
+      <div className="relative overflow-x-auto">
+        <table className="w-full border-collapse min-w-max text-left">
           <SystemsTableHeader
             sortBy={sortBy}
             sortDirection={sortDirection}

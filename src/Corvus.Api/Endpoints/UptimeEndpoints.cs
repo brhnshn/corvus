@@ -15,25 +15,27 @@ public static class UptimeEndpoints
         var group = app.MapGroup("/api/uptime")
             .AddEndpointFilter<CorvusAuthFilter>();
 
-        group.MapGet("/", async (string service_id, string? range, IUptimeRepository repo) =>
+        group.MapGet("/", async (string service_id, string? range, bool? summary, int? page, HttpContext context, IUptimeRepository repo) =>
         {
             if (string.IsNullOrWhiteSpace(service_id))
             {
                 return Results.BadRequest("service_id parametresi gereklidir.");
             }
 
-            var checks = await repo.GetByServiceAsync(service_id, range ?? "7d");
+            if (summary == true)
+                return Results.Ok(await repo.GetSummaryAsync(service_id, range ?? "7d", ServicesEndpoints.Owner(context)));
+            var checks = await repo.GetByServiceAsync(service_id, range ?? "7d", page ?? 1, ServicesEndpoints.Owner(context));
             return Results.Ok(checks);
         });
 
-        group.MapGet("/{id}/daily-stats", async (string id, int? days, IUptimeRepository repo) =>
+        group.MapGet("/{id}/daily-stats", async (string id, int? days, HttpContext context, IUptimeRepository repo) =>
         {
             if (string.IsNullOrWhiteSpace(id))
             {
                 return Results.BadRequest("id parametresi gereklidir.");
             }
 
-            var stats = await repo.GetDailyStatsAsync(id, days ?? 30);
+            var stats = await repo.GetDailyStatsAsync(id, Math.Clamp(days ?? 30, 1, 365), ServicesEndpoints.Owner(context));
             return Results.Ok(stats);
         });
 

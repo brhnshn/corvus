@@ -57,7 +57,7 @@ public class OciRegistryClientTests
             if (req.Method == HttpMethod.Head)
             {
                 var resp = new HttpResponseMessage(HttpStatusCode.OK);
-                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:1111222233334444");
+                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:1111111111111111111111111111111111111111111111111111111111111111");
                 return resp;
             }
 
@@ -67,12 +67,12 @@ public class OciRegistryClientTests
         var httpClient = new HttpClient(handler);
         var client = new OciRegistryClient(httpClient, NullLogger<OciRegistryClient>.Instance);
 
-        var repoDigests = new List<string> { "nginx@sha256:1111222233334444" };
-        var result = await client.CheckContainerUpdateAsync("c1", "nginx:latest", "sha256:local", repoDigests);
+        var repoDigests = new List<string> { "nginx@sha256:1111111111111111111111111111111111111111111111111111111111111111" };
+        var result = await client.CheckContainerUpdateAsync("c1", "nginx:latest", "sha256:4444444444444444444444444444444444444444444444444444444444444444", repoDigests);
 
         Assert.False(result.HasUpdate);
-        Assert.Equal("sha256:1111222233334444", result.LocalDigest);
-        Assert.Equal("sha256:1111222233334444", result.RemoteDigest);
+        Assert.Equal("sha256:1111111111111111111111111111111111111111111111111111111111111111", result.LocalDigest);
+        Assert.Equal("sha256:1111111111111111111111111111111111111111111111111111111111111111", result.RemoteDigest);
         Assert.Null(result.Error);
     }
 
@@ -91,7 +91,7 @@ public class OciRegistryClientTests
             if (req.Method == HttpMethod.Head)
             {
                 var resp = new HttpResponseMessage(HttpStatusCode.OK);
-                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:NEW_REMOTE_DIGEST");
+                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:2222222222222222222222222222222222222222222222222222222222222222");
                 return resp;
             }
 
@@ -101,12 +101,12 @@ public class OciRegistryClientTests
         var httpClient = new HttpClient(handler);
         var client = new OciRegistryClient(httpClient, NullLogger<OciRegistryClient>.Instance);
 
-        var repoDigests = new List<string> { "nginx@sha256:OLD_LOCAL_DIGEST" };
-        var result = await client.CheckContainerUpdateAsync("c1", "nginx:latest", "sha256:local", repoDigests);
+        var repoDigests = new List<string> { "nginx@sha256:3333333333333333333333333333333333333333333333333333333333333333" };
+        var result = await client.CheckContainerUpdateAsync("c1", "nginx:latest", "sha256:4444444444444444444444444444444444444444444444444444444444444444", repoDigests);
 
         Assert.True(result.HasUpdate);
-        Assert.Equal("sha256:OLD_LOCAL_DIGEST", result.LocalDigest);
-        Assert.Equal("sha256:NEW_REMOTE_DIGEST", result.RemoteDigest);
+        Assert.Equal("sha256:3333333333333333333333333333333333333333333333333333333333333333", result.LocalDigest);
+        Assert.Equal("sha256:2222222222222222222222222222222222222222222222222222222222222222", result.RemoteDigest);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class OciRegistryClientTests
         var httpClient = new HttpClient(handler);
         var client = new OciRegistryClient(httpClient, NullLogger<OciRegistryClient>.Instance);
 
-        var result = await client.CheckContainerUpdateAsync("c1", "custom/image:latest", "sha256:local", null);
+        var result = await client.CheckContainerUpdateAsync("c1", "custom/image:latest", "sha256:4444444444444444444444444444444444444444444444444444444444444444", null);
 
         Assert.False(result.HasUpdate);
         Assert.NotNull(result.Error);
@@ -130,7 +130,7 @@ public class OciRegistryClientTests
         {
             Id = "container_abc",
             Config = new DockerContainerConfig { Image = "nginx:alpine" },
-            Image = "sha256:fake_local_image_id"
+            Image = "sha256:5555555555555555555555555555555555555555555555555555555555555555"
         };
 
         var customHttp = new CustomInspectDockerClient(fakeInspect);
@@ -146,7 +146,7 @@ public class OciRegistryClientTests
             if (req.Method == HttpMethod.Head)
             {
                 var resp = new HttpResponseMessage(HttpStatusCode.OK);
-                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:latest_digest");
+                resp.Headers.TryAddWithoutValidation("Docker-Content-Digest", "sha256:6666666666666666666666666666666666666666666666666666666666666666");
                 return resp;
             }
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -159,7 +159,7 @@ public class OciRegistryClientTests
 
         Assert.Equal("container_abc", result.ContainerId);
         Assert.Equal("nginx:alpine", result.Image);
-        Assert.Equal("sha256:latest_digest", result.RemoteDigest);
+        Assert.Equal("sha256:6666666666666666666666666666666666666666666666666666666666666666", result.RemoteDigest);
     }
 
     private class CustomInspectDockerClient : DockerServiceTests.FakeDockerHttpClient
@@ -181,8 +181,39 @@ public class OciRegistryClientTests
             return Task.FromResult<DockerImageInspectInfo?>(new DockerImageInspectInfo
             {
                 Id = imageIdOrName,
-                RepoDigests = new List<string> { "nginx@sha256:old_local_digest" }
+                RepoDigests = new List<string> { "nginx@sha256:7777777777777777777777777777777777777777777777777777777777777777" }
             });
         }
+    }
+
+    [Theory]
+    [InlineData("Docker-Content-Digest", "sha256:short")]
+    [InlineData("Docker-Content-Digest", "invalid")]
+    [InlineData("ETag", "\"sha256:short\"")]
+    public async Task InvalidManifestCannotSignalUpdate(string header, string value)
+    {
+        using var http = new HttpClient(new MockHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK);
+            response.Headers.TryAddWithoutValidation(header,value);
+            return response;
+        }));
+        var registry = new OciRegistryClient(http,NullLogger<OciRegistryClient>.Instance);
+        var result = await registry.CheckContainerUpdateAsync("c","registry.example/web:latest",null,
+            ["registry.example/web@sha256:" + new string('a',64)]);
+        Assert.False(result.HasUpdate);
+        Assert.NotNull(result.Error);
+        Assert.Null(result.RemoteDigest);
+    }
+
+    [Fact]
+    public async Task InvalidLocalDigestIsNotComparable()
+    {
+        using var http = new HttpClient(new MockHttpMessageHandler(_ => throw new InvalidOperationException()));
+        var registry = new OciRegistryClient(http,NullLogger<OciRegistryClient>.Instance);
+        var result = await registry.CheckContainerUpdateAsync("c","nginx:latest",null,["nginx@sha256:short"]);
+        Assert.False(result.HasUpdate);
+        Assert.NotNull(result.Error);
+        Assert.Null(result.LocalDigest);
     }
 }

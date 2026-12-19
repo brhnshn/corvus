@@ -20,7 +20,7 @@ export const SystemMetricsPage: React.FC = () => {
   const { systemId: activeSystemId, systemName: activeSystemName } = useActiveSystem();
 
   // Canlı SSE Telemetri Akışı (100ms Sync - scoped to active system)
-  const { latestMetric: streamMetric, isConnected: isLiveStream } = useSystemMetricsStream(activeSystemId);
+  const { error: streamError, latestMetric: streamMetric, isConnected: isLiveStream } = useSystemMetricsStream(activeSystemId);
 
   const isMountedRef = React.useRef(true);
 
@@ -35,7 +35,7 @@ export const SystemMetricsPage: React.FC = () => {
     }
   }, [range]);
 
-  useLoadEffect(loadData);
+  useLoadEffect(loadData, true);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -101,6 +101,7 @@ export const SystemMetricsPage: React.FC = () => {
 
   return (
     <PageStage className="space-y-4">
+      {streamError && <p role="alert" className="text-xs text-[var(--status-warn)]">{t("metrics.pollingError")}</p>}
       {/* Başlık ve Zaman Aralığı Seçici */}
       <MotionItem staggerIndex={0}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

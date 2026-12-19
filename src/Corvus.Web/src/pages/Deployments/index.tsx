@@ -3,6 +3,8 @@ import { Rocket, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
+import { useActiveSystem } from '../../hooks/useActiveSystem';
+import { DEFAULT_SYSTEM_ID } from '../../hooks/activeSystemStore';
 import { useDeploymentsPageState } from './useDeploymentsPageState';
 import { DeploymentsOverview } from './DeploymentsOverview';
 import { DeploymentsHistoryTable } from './DeploymentsHistoryTable';
@@ -10,7 +12,9 @@ import { NewDeploymentModal } from './NewDeploymentModal';
 import { DeploymentProgressModal } from '../Containers/deployments/DeploymentProgressModal';
 import { DeployWebhookWizardModal } from '../Containers/deployments/DeployWebhookWizardModal';
 
-export const DeploymentsPage: React.FC = () => {
+export const DeploymentsPage: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
+  const { systemId } = useActiveSystem();
+  const canDeploy = isAdmin && systemId === DEFAULT_SYSTEM_ID;
   const { t } = useI18n();
   const {
     deployments,
@@ -56,14 +60,14 @@ export const DeploymentsPage: React.FC = () => {
               icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[var(--cloud-400)]' : ''}`} />}
               aria-label={t('common.refresh')}
             />
-            <Button
+            {canDeploy && <Button
               variant="cloud"
               size="sm"
               onClick={() => setIsNewDeploymentModalOpen(true)}
               icon={<Rocket className="w-3.5 h-3.5" />}
             >
               {t('deployments.newDeploymentBtn')}
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -82,17 +86,17 @@ export const DeploymentsPage: React.FC = () => {
       />
 
       {/* Sıfırdan & Mevcut Konteyner Dağıtım Sihirbazı Modalı */}
-      <NewDeploymentModal 
+      {canDeploy && <NewDeploymentModal
         isOpen={isNewDeploymentModalOpen}
         onClose={() => setIsNewDeploymentModalOpen(false)}
         containers={containers}
         onTriggerScratchDeploy={handleTriggerScratchDeploy}
         onTriggerExistingDeploy={handleTriggerExistingDeploy}
         onOpenWebhookWizard={handleOpenWebhookWizard}
-      />
+      />}
 
       {/* Canlı Dağıtım Log ve İlerleme Modalı */}
-      {activeDeployment && (
+      {canDeploy && activeDeployment && (
         <DeploymentProgressModal
           deploymentId={activeDeployment.deploymentId}
           containerId={activeDeployment.containerId}
@@ -107,7 +111,7 @@ export const DeploymentsPage: React.FC = () => {
       )}
 
       {/* GitHub Actions Webhook Kurulum Modalı */}
-      {selectedContainerForWebhook && (
+      {canDeploy && selectedContainerForWebhook && (
         <DeployWebhookWizardModal
           isOpen={isWebhookModalOpen}
           onClose={() => setIsWebhookModalOpen(false)}

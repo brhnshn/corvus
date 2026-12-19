@@ -72,6 +72,10 @@ public partial class UptimeCheckerService
                     containerStateDesc = "Container Docker üzerinde bulunamadı";
                 }
             }
+            catch (Services.Docker.DockerInventoryException)
+            {
+                return (s, null, null);
+            }
             catch (Exception ex)
             {
                 sw.Stop();
@@ -154,17 +158,19 @@ public partial class UptimeCheckerService
                     continue;
                 }
 
+                pm.ExpectedIntervalMinutes = fresh.ExpectedIntervalMinutes;
+                pm.GracePeriodMinutes = fresh.GracePeriodMinutes;
                 pm.LastSeenAt = fresh.LastSeenAt;
                 pm.Status = fresh.Status;
-                if (!IsPushMonitorOverdue(pm, DateTime.UtcNow))
+                if (!IsPushMonitorOverdue(fresh, DateTime.UtcNow))
                 {
                     continue;
                 }
 
-                await pushRepo.UpdateStatusAsync(pm.Id, "down");
+                if (!await pushRepo.TryMarkOverdueAsync(fresh)) continue;
                 pm.Status = "down";
                 _ = notifService.DispatchServiceAlertAsync(
-                    $"Dead Man's Snitch: {pm.Name}",
+                    $"Dead Man's Snitch: {fresh.Name}",
                     $"Token: {SecuritySanitizer.MaskToken(pm.Token)}",
                     isDown: true,
                     $"Periyot süresi aşıldı! Son sinyal: {pm.LastSeenAt}",

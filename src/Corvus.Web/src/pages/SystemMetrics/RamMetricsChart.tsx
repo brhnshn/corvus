@@ -26,7 +26,7 @@ export const RamMetricsChart: React.FC<RamMetricsChartProps> = ({
 
   // Eşik tabanlı renk belirleme (ObsidianUI: RAM < 80 up, 80-89 warn, >=90 down)
   const ramPercent = totalRamGb > 0 ? (currentRamGb / totalRamGb) * 100 : 0;
-  const statusColor = ramPercent >= 90 ? 'var(--status-down)' : ramPercent >= 80 ? 'var(--status-warn)' : 'var(--status-up)';
+  const statusColor = ramPercent >= 90 ? 'var(--status-down)' : ramPercent >= 80 ? 'var(--status-warn)' : 'var(--chart-ram)';
 
   const chartData: ChartDataPoint[] = useMemo(() => {
     return data.map((d) => ({
@@ -41,15 +41,15 @@ export const RamMetricsChart: React.FC<RamMetricsChartProps> = ({
       {/* Kart Başlığı */}
       <div className="flex items-center gap-3">
         <span className="w-[38px] h-[38px] rounded-[12px] bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0">
-          <Database className="w-4 h-4 text-[#eceef6]" />
+          <Database className="w-4 h-4 text-text-primary" />
         </span>
         <div>
-          <h2 className="text-[15px] font-semibold text-[#eceef6] leading-tight">
+          <h2 className="text-[15px] font-semibold text-text-primary leading-tight">
             {t('metrics.ramChartTitle')}
           </h2>
-          <small className="font-mono text-[11px] text-[#9ba0b5]">{t('metrics.ramSubtitle')}</small>
+          <small className="font-mono text-[11px] text-text-secondary">{t('metrics.ramSubtitle')}</small>
         </div>
-        <span className="ml-auto font-mono font-semibold text-[11px] px-2.5 py-1.5 rounded-[11px] border border-white/10 bg-white/[0.06] text-[#eceef6] whitespace-nowrap">
+        <span className="ml-auto font-mono font-semibold text-[11px] px-2.5 py-1.5 rounded-[11px] border border-white/10 bg-white/[0.06] text-text-primary whitespace-nowrap">
           {t('metrics.lastValue', { value: `${currentRamGb} GB / ${totalRamGb} GB` })}
         </span>
       </div>

@@ -88,7 +88,7 @@ export const ContainerRowActions: React.FC<ContainerRowActionsProps> = ({
                 onDeploy(container);
               }}
               disabled={actionInProgress}
-              icon={<Rocket className="w-3.5 h-3.5 text-indigo-400" />}
+              icon={<Rocket className="w-3.5 h-3.5 text-cloud-200" />}
               title={t('containers.deployTooltip')}
               aria-label={t('containers.deploy')}
             />

@@ -15,10 +15,13 @@ public partial class DeploymentEngine
         string containerId = record.TargetId;
         string originalName = record.TargetName;
         string imageName = record.ImageName;
-        bool wasRunning = inspect.State?.Running == true;
 
         void AppendLog(string chunk)
         {
+            const int logLimit = 256 * 1024;
+            if (logBuffer.Length >= logLimit) return;
+            if (chunk.Length > logLimit - logBuffer.Length)
+                chunk = chunk[..(logLimit - logBuffer.Length)];
             logBuffer.Append(chunk);
             var payload = JsonSerializer.Serialize(new DeploymentLogChunkEventPayload(
                 "log",
@@ -49,8 +52,7 @@ public partial class DeploymentEngine
         AppendLog($"\u001b[36m[Corvus Engine] Dağıtım başlatıldı: {originalName} (ID: {record.Id})\u001b[0m\n");
         AppendLog($"Hedef İmaj: {imageName} | Tetikleyici: {record.TriggerType} ({record.TriggeredBy})\n\n");
 
-        string? createdNewContainerId = null;
-        string? backupName = null;
+        var swap = new ContainerReplacement(_dockerClient, inspect);
 
         try
         {
@@ -75,104 +77,33 @@ public partial class DeploymentEngine
             }
 
             // Yeni imaj inspect
-            string? newDigest = null;
             var newImgInspect = await _dockerClient.InspectImageAsync(imageName);
-            if (newImgInspect != null)
-            {
-                newDigest = newImgInspect.Id;
-                record.NewDigest = newDigest;
-                AppendLog($"Yeni İmaj ID: {newDigest}\n");
-            }
+            if (string.IsNullOrWhiteSpace(newImgInspect?.Id))
+                throw new InvalidOperationException("İmaj kimliği doğrulanamadı.");
+            string newDigest = newImgInspect.Id;
+            record.NewDigest = newDigest;
+            AppendLog($"Yeni İmaj ID: {newDigest}\n");
 
             // Adım 2: Konteyner Yeniden Oluşturma (Recreating)
             await ChangeStepAsync("recreating");
             AppendLog($"\u001b[33m--- Adım 2/4: Konteyner yeniden yapılandırılıyor ---\u001b[0m\n");
 
-            if (wasRunning)
+            var journal = _deploymentRepo as Corvus.Api.Data.IDeploymentJournal;
+            if (journal != null) await journal.CheckpointAsync(record.Id, inspect.State?.Running == true, null, newDigest);
+            await swap.ReplaceAsync(imageName, newImgInspect.Id, async () =>
             {
-                AppendLog("Mevcut konteyner durduruluyor...\n");
-                var stopRes = await _dockerClient.StopContainerAsync(containerId);
-                if (!stopRes.Success)
-                {
-                    throw new InvalidOperationException($"Mevcut konteyner durdurulamadı: {stopRes.Message}");
-                }
-                AppendLog("Mevcut konteyner durduruldu.\n");
-            }
-
-            // Nano-benzersiz yedek adı
-            backupName = $"{originalName}_corvus_backup_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid().ToString("N")[..6]}";
-            AppendLog($"Mevcut konteyner yedekleniyor -> {backupName}\n");
-            var renameRes = await _dockerClient.RenameContainerAsync(containerId, backupName);
-            if (!renameRes.Success)
-            {
-                if (wasRunning) await _dockerClient.StartContainerAsync(containerId);
-                throw new InvalidOperationException($"Konteyner yeniden adlandırılamadı: {renameRes.Message}");
-            }
-
-            // Yeni konteyneri oluştur
-            var createReq = new DockerContainerCreateRequest
-            {
-                Image = imageName,
-                Cmd = inspect.Config?.Cmd,
-                Entrypoint = inspect.Config?.Entrypoint,
-                WorkingDir = inspect.Config?.WorkingDir,
-                User = inspect.Config?.User,
-                Env = inspect.Config?.Env,
-                Labels = inspect.Config?.Labels,
-                HostConfig = inspect.HostConfig,
-                NetworkingConfig = inspect.NetworkSettings?.Networks != null
-                    ? new DockerNetworkingConfigRequest { EndpointsConfig = inspect.NetworkSettings.Networks }
-                    : null
-            };
-
-            AppendLog($"Orijinal isim '{originalName}' ile yeni konteyner oluşturuluyor...\n");
-            var createRes = await _dockerClient.CreateContainerAsync(originalName, createReq);
-            if (createRes == null || string.IsNullOrWhiteSpace(createRes.Id))
-            {
-                throw new InvalidOperationException("Yeni konteyner oluşturulamadı (Docker create cevabı boş).");
-            }
-
-            createdNewContainerId = createRes.Id;
-            AppendLog($"Yeni konteyner oluşturuldu (ID: {createdNewContainerId[..Math.Min(12, createdNewContainerId.Length)]}).\n");
-
-            // Adım 3: Sağlık ve Başlatma (Healthcheck / Starting)
-            await ChangeStepAsync("healthcheck");
-            AppendLog($"\u001b[33m--- Adım 3/4: Yeni konteyner başlatılıyor ---\u001b[0m\n");
-
-            var startRes = await _dockerClient.StartContainerAsync(createdNewContainerId);
-            if (!startRes.Success)
-            {
-                throw new InvalidOperationException($"Yeni konteyner başlatılamadı: {startRes.Message}");
-            }
-
-            AppendLog("Konteyner başlatıldı. Başlangıç kararlılığı kontrol ediliyor...\n");
-            await Task.Delay(1500); // 1.5 saniyelik erken çökme (early crash) beklemesi
-
-            var newInspect = await _dockerClient.InspectContainerAsync(createdNewContainerId);
-            if (newInspect?.State?.Running != true)
-            {
-                string exitCode = newInspect?.State != null ? newInspect.State.ExitCode.ToString() : "Bilinmiyor";
-                throw new InvalidOperationException($"Yeni konteyner başlatıldıktan hemen sonra çöktü (Exit Code: {exitCode}).");
-            }
-
-            AppendLog("\u001b[32m✔ Yeni konteyner stabil ve çalışır durumda.\u001b[0m\n\n");
-
-            // Başarılı: Eski yedek konteyneri temizle
-            AppendLog("Yedek konteyner temizleniyor...\n");
-            try
-            {
-                await _dockerClient.DeleteContainerAsync(containerId, force: true, removeVolumes: false);
-                AppendLog("Eski yedek konteyner temizlendi.\n");
-            }
-            catch (Exception delEx)
-            {
-                AppendLog($"\u001b[33mEski yedek silinirken uyarı: {delEx.Message}\u001b[0m\n");
-            }
+                if (journal != null) await journal.CheckpointAsync(record.Id, inspect.State?.Running == true, swap.NewId, newDigest);
+                await ChangeStepAsync("healthcheck");
+            }, record.Id);
+            AppendLog($"Devir doğrulandı ({swap.NewId}).\n");
 
             // Adım 4: Canlı (Live / Success)
             stopwatch.Stop();
             long durationMs = stopwatch.ElapsedMilliseconds;
+            // Check before publishing live, then recheck after the asynchronous step write.
+            await swap.VerifyHandoffAsync();
             await ChangeStepAsync("live");
+            await swap.VerifyHandoffAsync();
             AppendLog($"\u001b[32m--- Adım 4/4: Dağıtım başarıyla tamamlandı! (Süre: {durationMs} ms) ---\u001b[0m\n");
 
             record.Status = "success";
@@ -181,6 +112,17 @@ public partial class DeploymentEngine
             record.CompletedAt = DateTime.UtcNow.ToString("o");
 
             await _deploymentRepo.CompleteAsync(record.Id, "success", newDigest, durationMs, null, record.LogOutput);
+
+            // A committed replacement survives cleanup errors.
+            try
+            {
+                await swap.RetireBackupAsync();
+            }
+            catch (Exception cleanup)
+            {
+                _logger.LogWarning(cleanup, "Yedek temizlenemedi: {Id}", containerId);
+                AppendLog($"Yedek korunuyor: {containerId}\n");
+            }
 
             var compPayload = JsonSerializer.Serialize(new DeploymentCompletedEventPayload(
                 "completed",
@@ -195,10 +137,6 @@ public partial class DeploymentEngine
             DispatchStreamMessage(record.Id, new DeploymentStreamMessage("completed", compPayload));
             DispatchGlobalEvent("deployment_completed", compPayload);
 
-            if (_completionSources.TryGetValue(record.Id, out var compTcs))
-            {
-                compTcs.TrySetResult(record);
-            }
         }
         catch (Exception ex)
         {
@@ -210,52 +148,16 @@ public partial class DeploymentEngine
 
             // ROLLBACK MEKANİZMASI
             bool isRolledBack = false;
-            if (!string.IsNullOrEmpty(backupName))
+            try
             {
-                AppendLog("\u001b[33m--- OTOMATİK GERİ ALMA (ROLLBACK) BAŞLATILIYOR ---\u001b[0m\n");
-                try
-                {
-                    // 1. Varsa hatalı yeni konteyneri sil
-                    if (!string.IsNullOrEmpty(createdNewContainerId))
-                    {
-                        AppendLog($"Hatalı yeni konteyner ({createdNewContainerId[..Math.Min(12, createdNewContainerId.Length)]}) durdurulup siliniyor...\n");
-                        await _dockerClient.StopContainerAsync(createdNewContainerId);
-                        await _dockerClient.DeleteContainerAsync(createdNewContainerId, force: true, removeVolumes: false);
-                    }
-
-                    // 2. Yedeği orijinal adına döndür
-                    AppendLog($"Yedek konteyner '{originalName}' adına geri yükleniyor...\n");
-                    var rollRename = await _dockerClient.RenameContainerAsync(containerId, originalName);
-                    if (!rollRename.Success)
-                    {
-                        AppendLog($"\u001b[31mRollback yeniden adlandırma hatası: {rollRename.Message}\u001b[0m\n");
-                    }
-
-                    // 3. Çalışıyorsa yeniden başlat
-                    if (wasRunning)
-                    {
-                        AppendLog("Eski konteyner yeniden başlatılıyor...\n");
-                        var startBackup = await _dockerClient.StartContainerAsync(containerId);
-                        if (startBackup.Success)
-                        {
-                            AppendLog("\u001b[32m✔ Rollback başarılı: Eski konteyner çalışır durumda ayağa kaldırıldı.\u001b[0m\n");
-                            isRolledBack = true;
-                        }
-                        else
-                        {
-                            AppendLog($"\u001b[31mEski konteyner başlatılamadı: {startBackup.Message}\u001b[0m\n");
-                        }
-                    }
-                    else
-                    {
-                        isRolledBack = true;
-                        AppendLog("\u001b[32m✔ Rollback başarılı: Eski durdurulmuş konteyner durumuna geri dönüldü.\u001b[0m\n");
-                    }
-                }
-                catch (Exception rbEx)
-                {
-                    AppendLog($"\u001b[31mKritik Rollback Hatası: {rbEx.Message}\u001b[0m\n");
-                }
+                isRolledBack = await swap.RestoreAsync();
+                if (isRolledBack) AppendLog("Rollback başarılı. Eski konteyner geri yüklendi.\n");
+                else if (swap.Ready) AppendLog($"Otomatik geri alma yapılmadı. {swap.NewId} ve {containerId} kimliklerini doğrulayın.\n");
+            }
+            catch (Exception rollback)
+            {
+                AppendLog($"Geri alma doğrulanamadı: {rollback.Message}\n");
+                _logger.LogError(rollback, "Geri alma başarısız: {Id}", record.Id);
             }
 
             string finalStatus = isRolledBack ? "rolled_back" : "failed";
@@ -281,10 +183,6 @@ public partial class DeploymentEngine
             DispatchStreamMessage(record.Id, new DeploymentStreamMessage("completed", failPayload));
             DispatchGlobalEvent("deployment_failed", failPayload);
 
-            if (_completionSources.TryGetValue(record.Id, out var compTcs))
-            {
-                compTcs.TrySetResult(record);
-            }
         }
         finally
         {
@@ -297,12 +195,6 @@ public partial class DeploymentEngine
                 }
             }
 
-            // Gecikmeli olarak tamamlanan TCS nesnesini bellekten temizle
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(5000);
-                _completionSources.TryRemove(record.Id, out _);
-            });
         }
     }
 }

@@ -5,21 +5,19 @@
 <h1 align="center">Corvus</h1>
 
 <p align="center">
-  <strong>One container. Under 30 MB RAM. Docker, uptime, SSL and a public status page.</strong>
+  <strong>One Hub for Docker, uptime and scoped MCP access.</strong>
 </p>
 
 <p align="center">
-  A self-hosted cockpit for homelabs and VPS fleets, built with .NET 9 Native AOT.
+  A self-hosted cockpit for homelabs and VPS fleets, built with .NET 10 Native AOT.
 </p>
 
 <p align="center">
   <a href="https://demo.usecorvus.me"><img src="https://img.shields.io/badge/Live_Demo-demo.usecorvus.me-10b981?logo=googlechrome&logoColor=white" alt="Live Demo" /></a>
   <a href="https://usecorvus.me"><img src="https://img.shields.io/badge/Website-usecorvus.me-blue?logo=googlechrome" alt="Website" /></a>
-  <img src="https://img.shields.io/badge/.NET-9.0_Native_AOT-512BD4?logo=dotnet" alt=".NET 9" />
-  <img src="https://img.shields.io/badge/RAM_Usage-%3C30_MB-success" alt="RAM <30MB" />
+  <img src="https://img.shields.io/badge/.NET-10.0_Native_AOT-512BD4?logo=dotnet" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Container-ghcr.io%2Fbrhnshn%2Fcorvus-24292e?logo=github" alt="GHCR Image" />
-  <img src="https://img.shields.io/badge/Database-SQLite_+_PostgreSQL_+_Dapper.AOT-003B57?logo=sqlite" alt="Database" />
-  <img src="https://img.shields.io/badge/Tests-573_Passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/Database-SQLite_+__Dapper.AOT-003B57?logo=sqlite" alt="Database" />
   <a href="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml"><img src="https://github.com/brhnshn/Corvus/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/badge/CodeRabbit-Reviewed-ff5722?logo=coderabbit" alt="CodeRabbit" /></a>
   <img src="https://img.shields.io/badge/i18n-English_%7C_T%C3%BCrk%C3%A7e-blue" alt="i18n" />
@@ -31,44 +29,20 @@
   <a href="README.tr.md"><img src="https://img.shields.io/badge/Dil-Türkçe-red?style=for-the-badge" alt="Türkçe" /></a>
 </p>
 
-<p align="center">
-  <a href="https://demo.usecorvus.me"><img src=".github/assets/corvus-demo.gif" alt="Corvus: dashboard, containers, uptime and public status page" width="100%" /></a>
-</p>
+## Corvus 2.0
 
-<p align="center">
-  <strong><a href="https://demo.usecorvus.me">▶ Try the live demo</a></strong> · no install, no sign-up
-</p>
+Track host resources, container health and uptime in one Hub. Add remote machines through outbound Agent connections. Keep your data in the SQLite volume.
 
----
+![Overview](docs/screenshots/dashboard.png)
 
-## 🌟 Overview
+_Screenshots use sample data. The hosted demo and the latest published image may show an earlier version._
 
-Most homelabs end up running a container manager, an uptime monitor and a status page side by side. **Corvus does all of it in one container**, with an embedded SQLite database and no external services.
+[Containers](docs/screenshots/containers.png) · [MCP](docs/screenshots/mcp.png) · [Mobile](docs/screenshots/mobile.png) · [Architecture](docs/architecture.md) · [Kuzgun](docs/design-system.md)
 
-| 🐳 Docker | 📈 Uptime & SSL | 🌐 Status Page | 🛰️ Multi-Node |
-|:---|:---|:---|:---|
-| Start, stop, logs, web terminal, Compose editor and 1-click deployments with rollback | HTTP/TCP/ping checks, SSL expiry, alerts to Discord, Telegram, Slack, email, ntfy and webhooks | Public, unauthenticated status page with incidents and maintenance notes | Outbound-only edge agent (<10 MB RAM) brings remote VPS nodes into the same panel |
+## Install with one Compose file
 
-**How light is it?** In production, next to 17 other containers, `docker stats` reports **~26 MB** for Corvus. That comes from Native AOT compilation (no JIT, no runtime VM), a ~45 MB image and aggressive GC/`malloc_trim` tuning, [explained below](#-the-native-aot-engineering-advantage).
+Save this as `docker-compose.yml` in an empty directory. To pin the release, replace `latest` with `2.0.0`.
 
----
-
-## ⚡ 10-Second Quick Start
-
-Get Corvus up and running on your Docker host with a single command:
-
-### Option A: Single Docker Command (Corvus Hub)
-```bash
-docker run -d \
-  --name corvus \
-  --restart unless-stopped \
-  -p 8090:8090 \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v corvus-data:/data \
-  ghcr.io/brhnshn/corvus:latest
-```
-
-### Option B: Docker Compose (`compose.yaml`)
 ```yaml
 services:
   corvus:
@@ -76,30 +50,74 @@ services:
     container_name: corvus
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${CORVUS_BIND_ADDRESS:-127.0.0.1}:8090:8090"
     environment:
       - CORVUS_PORT=8090
       - CORVUS_DATA_DIR=/data
       - DOCKER_SOCKET=/var/run/docker.sock
       - CORVUS_AUTH_ENABLED=true
-      - CORVUS_AUTH_USER=admin
-      - CORVUS_AUTH_PASS=corvus123
+    security_opt:
+      - no-new-privileges:true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Docker socket mount:
+      # A :ro bind still permits write operations through the Docker API.
+      # Restrict API calls through a policy-enforcing proxy for monitoring.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Persistent SQLite database volume
       - corvus-data:/data
 
 volumes:
   corvus-data:
 ```
 
-```bash
-docker compose up -d
+```sh
+docker compose up -d --wait
 ```
 
-**Optional: socket proxy (`tecnativa/docker-socket-proxy`).** Mounting `docker.sock` read-write is effectively root access to the host. Instead, Corvus can reach Docker over plain TCP (`DOCKER_HOST=tcp://socket-proxy:2375`, which takes precedence over `DOCKER_SOCKET`; TLS-enabled TCP is not supported). A commented example is included in [`docker-compose.yml`](docker-compose.yml). `unix://` prefixes are also accepted.
+Open [the local panel](http://127.0.0.1:8090) and register the first administrator before enabling remote access. For a remote server, first run `ssh -N -L 8090:127.0.0.1:8090 user@server` on your computer. Use HTTPS for shared access. The default bind is now loopback. Check `CORVUS_BIND_ADDRESS`, existing proxy routes and the project volume before upgrading.
 
-### Option C: Corvus Edge Agent (For Remote / Monitored Nodes)
-Deploy the ultra-lightweight (<10 MB RAM) edge agent to monitor additional VPS nodes without opening inbound ports:
+For a new 2.0 Hub, run `docker compose exec corvus ./Corvus.Api --setup-code` on the server. Enter the single-use code within ten minutes, review checks, choose local permissions and optionally connect MCP. Management permissions and MCP start off. Installations with existing users skip this flow.
+
+Direct Docker socket access can control the host even with a read-only bind. For monitoring use a policy-enforcing [socket proxy](docker-compose.monitor.yml). Host SSH, the systemd bridge and managed files require [separate Linux setup](docs/host-access.md).
+
+### First run
+
+![Welcome](docs/screenshots/setup-welcome.png)
+
+<details>
+<summary>Show all five steps · sample data</summary>
+
+![First administrator](docs/screenshots/setup-claim.png)
+
+![System checks](docs/screenshots/setup-checks.png)
+
+![Local permissions](docs/screenshots/setup-permissions.png)
+
+![MCP connection](docs/screenshots/setup-assistant.png)
+
+![Review](docs/screenshots/setup-summary.png)
+
+</details>
+
+[Install and upgrade](docs/first-run.md) · [AI assistant setup](docs/ai-setup.md) · [MCP](docs/mcp.md)
+
+## MCP
+
+In Settings → MCP, create an expiring connection. Select one target and start with `memory_read`. Ask for RAM usage and the sample time. Full access is off by default. It respects the host configuration, your account role and required approvals.
+
+[Codex · Claude Code · Streamable HTTP](docs/mcp.md)
+
+### Optional remote agent
+
+Use the Hub URL and the key issued for that specific system. The outbound WebSocket uses `/api/v1/agent/tunnel`.
+
 ```bash
 docker run -d \
   --name corvus-agent \
@@ -108,22 +126,17 @@ docker run -d \
   -v /proc:/host/proc:ro \
   -v /sys:/host/sys:ro \
   -e CORVUS_HUB_URL=wss://corvus.yourdomain.com \
-  -e CORVUS_SYSTEM_TOKEN=crv_live_... \
+  -e CORVUS_NODE_KEY=YOUR_NODE_KEY \
   ghcr.io/brhnshn/corvus-agent:latest
 ```
-
-Open your browser at **`http://localhost:8090`** (or public status page at **`http://localhost:8090/status`**).
-
----
 
 ## 🎯 Architectural Scope & Philosophy
 
 | Architectural Aspect | Corvus Design Approach | Traditional Heavy Stacks |
 |:---|:---|:---|
 | **Container Footprint** | **Single All-in-One Container** (~45 MB image) | Multi-container setups (App + Database + Cache) |
-| **Idle Memory (RAM)** | **<30 MB RAM** for all features combined (Workstation GC + `malloc_trim`) | One process per tool, each with its own memory budget |
 | **Database Dependency**| **Zero External DB** (Embedded SQLite WAL, single `.db` file) | Some tools require a dedicated PostgreSQL or MongoDB |
-| **Docker Integration** | **Socket (`:ro` for monitoring only) or least-privilege [socket proxy](#option-b-docker-compose-composeyaml)** | Direct root-equivalent socket access |
+| **Docker Integration** | **Docker socket (full API access) or least-privilege [socket proxy](#option-b-docker-compose-composeyaml)** | Direct root-equivalent socket access |
 | **Combined Scope** | **Container Lifecycle + Extended Uptime & SSL + Public Status Page** | Fragmented across 2-3 separate tools |
 | **Backup / Portability**| **Single-file copy or `VACUUM INTO` snapshot download** | Database dumps (`pg_dump`, `mongodump`, volume exports) |
 
@@ -134,7 +147,7 @@ Open your browser at **`http://localhost:8090`** (or public status page at **`ht
 Corvus is built from the ground up to challenge the misconception that modern enterprise frameworks require heavy containers:
 
 1. **Zero CLR Virtual Machine Overhead:** Compiled ahead-of-time (`PublishAot=true`) directly to an optimized Linux x64/ARM64 ELF executable. There is no JIT compilation, dynamic IL generation, or heavy runtime metadata bundled in the image.
-2. **Minimal Base Image:** Operates on top of `mcr.microsoft.com/dotnet/runtime-deps:9.0` (chiseled minimal glibc), keeping the base OS layer at only ~13 MB.
+2. **Minimal Base Image:** Operates on top of `mcr.microsoft.com/dotnet/runtime-deps:10.0`.
 3. **Aggressive Low-Memory Tuning:**
    - Non-concurrent workstation GC (`ServerGarbageCollection=false`, `DOTNET_gcConcurrent=0`).
    - Conservative allocation policy (`DOTNET_GCConserveMemory=9`).
@@ -151,27 +164,26 @@ Corvus is built from the ground up to challenge the misconception that modern en
 
 - **🚀 Native AOT Container Deployment Center & CI/CD Inbound Webhook:**
   - **Self-Hosted PaaS Engine (`DeploymentEngine.cs`):** 1-click rolling container deployments with discrete 5-step visual progress stepper (`Queued` ➔ `Pulling` ➔ `Recreating` ➔ `Healthcheck` ➔ `Live`).
-  - **Fail-Fast Pre-Pull Validation (100% Uptime Guarantee):** Pulls and verifies new image layers before stopping or modifying the active container; aborts instantly without downtime if registry returns 401/404 or times out.
-  - **Deterministic Nano-Rollback:** Renames running containers to unique temporary backups (`${name}_corvus_backup_${timestamp}_${guid}`) and executes ordered zero-downtime rollback if startup or healthchecks fail.
+  - **Image preflight.** A failed pull leaves the running container in place.
+  - **Verified handoff.** Single-instance replacement can interrupt service. Corvus verifies the new container, data mounts and health before recording the handoff. Cleanup follows the durable record.
   - **Dual-Path Buffering Architecture:** Real-time Docker pull layer progress streams straight from RAM to SSE subscribers (<1ms latency) via `IEventBroadcaster`, while batching writes to SQLite WAL to eliminate database locks (`SQLITE_BUSY`).
   - **Synchronous CI/CD Pipeline Gate (`&wait=true`):** `POST /api/hooks/deploy/{token}?wait=true` keeps the HTTP connection open and returns HTTP 200 on success or HTTP 500 on failure, enabling GitHub Actions workflows to fail immediately on bad deployments without external tooling.
   - **Modular ANSI Terminal & Resilient F5 Reconnection:** High-contrast dark terminal log viewer with regex search and clipboard copy, maintaining active deployment state in `localStorage` across page refreshes.
   - **Zero-Friction CI/CD Webhook Wizard:** 1-click modal generating secure deploy tokens and ready-to-use GitHub Actions workflow YAML files.
 
 - **🌐 Multi-Node Systems Cockpit & Edge Agent (`/systems`):**
-  - **Zero-Inbound Port Architecture:** Edge servers connect outbound to Corvus Hub over encrypted TLS WebSocket (`/agent/connect`), requiring zero open ports or firewall changes on monitored nodes.
-  - **Ultra-Lightweight Edge Agent (`src/Corvus.Agent`):** Standalone .NET 9 Native AOT executable consuming <10 MB RAM, collecting CPU, RAM, Disk, and Network telemetries directly via Linux `/proc` filesystem.
+  - **Zero-Inbound Port Architecture:** Edge servers connect outbound to Corvus Hub over encrypted TLS WebSocket (`/api/v1/agent/tunnel`), requiring zero open ports or firewall changes on monitored nodes.
+  - **Ultra-Lightweight Edge Agent (`src/Corvus.Agent`):** Standalone .NET 10 Native AOT executable consuming <10 MB RAM, collecting CPU, RAM, Disk, and Network telemetries directly via Linux `/proc` filesystem.
   - **Zero-Alloc In-Memory Ring Buffer:** Stores rolling 60 telemetry points (3 minutes) in RAM using a 128-byte unmanaged struct (~7.2 KB RAM per node; ~360 KB for 50 systems) with 60s batched disk flushes.
   - **100ms Adaptive Systems SSE Stream (`/api/systems/{id}/stream`):** Delivers ultra-responsive real-time metric streams straight to the dashboard with zero polling overhead.
   - **Remote Docker Orchestration via Tunnel:** Manage remote containers (`start`, `stop`, `restart`, `logs`) across disparate VPS nodes directly through the Corvus UI cockpit.
   - **1-Click Host Registration:** Instant Docker run command generated with cryptographically secure node tokens (`crv_live_...`).
-- **⚙️ Linux Systemd Service Management & Live Journalctl:**
-  - Whitelist-filtered, regex-guarded Linux systemd unit inspection (`/api/systemd/services`).
-  - Unit lifecycle control: Start, stop, restart, enable on boot, and disable on boot with administrative safeguards.
-  - Live execution log streaming via `journalctl -u {service} -n 100`.
-- **📝 Visual Docker Compose & .env Stack Editor:**
-  - In-browser code editor with automatic TAB key indentation detection, dirty state warnings, and automated `.bak` backups before saves.
-  - Live streamed deployment and one-click container re-creation with automatic fallback rollback on failure.
+- **⚙️ Linux systemd and journal**
+  - Inspect services on the Hub or a selected agent. Admins can control services and read logs.
+  - **Follow live** checks for new entries two seconds after each response. Stop following or close the window to stop polling.
+- **📝 Compose editor**
+  - Review the target name and ID before editing YAML or `.env`. The editor saves a `.bak` copy of each file it replaces.
+  - Save first, then apply the returned revision with Docker Compose. Check the project state before retrying an interrupted deployment.
 - **⌨️ Universal Command Palette (`Ctrl+K` / `Cmd+K`) & Micro-Animations:**
   - **Zero-Dependency Fuzzy Search (`fuzzySearch.ts`):** Lightweight string matching algorithm delivering instant results across all pages, containers, actions, and settings.
   - **Full Keyboard Navigation:** Arrow key browsing (`↑`/`↓`/`Enter`) with quick shortcuts (`G D` Dashboard, `G C` Containers, `G S` Systems, `G A` Activity, `R` Refresh).
@@ -184,11 +196,7 @@ Corvus is built from the ground up to challenge the misconception that modern en
   - **User-Configurable Metric Rules (`014_alert_rules.sql`):** Set CPU, RAM, and Disk % thresholds with customizable evaluation duration and anti-spam cooldown protection.
   - **Background Sliding Window Evaluator (`ThresholdEvaluatorService.cs`):** Continuous 20-second evaluation preventing false positives from transient spikes.
   - **Multi-Channel Dispatch:** Real-time breach warnings and `[RESOLVED]` recovery notifications dispatched across Discord, Telegram, Slack, SMTP, Ntfy, and Webhooks.
-- **🎨 ObsidianUI Design System & Motion Physics Engine:**
-  - **Greyish Cloud White Theme:** High-contrast neutral palette (`#F5F6F8`) with zero distracting gradients.
-  - **Threshold-Driven Color Semantics:** Strict operational threshold colors across charts and progress bars (<70% green `#34d399`, 70-89% amber `#fbbf24`, >=90% rose `#f87171`).
-  - **Spring Micro-Animations:** 180ms - 220ms deceleration physics (`cubic-bezier(0.16, 1, 0.3, 1)`) with native `prefers-reduced-motion` compliance.
-  - **Modular UI Component Library (`src/components/ui/`):** Enterprise-grade, type-safe components adhering to the zero-monolith clean architecture rule: `Button`, `Modal`, `Pill`, `ProgressBar`, `StatTile`, `SearchInput`, `FilterChip`, `TagChip`, `Segment`, `Sheet`, `Toast`, `EmptyState`, `SslBadge`, `HistoryBars`.
+- **[Kuzgun](docs/design-system.md)** · One dark theme, shared controls and two overview layouts.
 - **🔐 3-Tier Role-Based Access Control (RBAC) & Security Hardening:**
   - Granular `admin` (full system mutation), `operator` (container & stack operations), and `viewer` (read-only audit) roles protected at the endpoint level via `CorvusAuthFilter`.
   - **Zero-Trust Network Hardening & SSRF Defense (`SsrfGuard`):** Prohibits requests to AWS/GCP/Azure Cloud Metadata (`169.254.169.254`), IPv6 link-local addresses, and DNS rebinding attacks across uptime health probes and outbound webhooks.
@@ -243,7 +251,7 @@ Corvus is built from the ground up to challenge the misconception that modern en
   - Dynamic background cleaner (`RetentionCleanupService`) with SQLite `PRAGMA optimize;`.
 - **🖥️ Dedicated Full-Page Container Dashboard (`/containers/:id`):**
   - **URL-Addressable Full-Screen Control Center:** Migrated container inspection, live telemetry, streaming logs, web terminal, and resource management out of cramped popups into a dedicated full-page dashboard with deep-linking (`?tab=`) support (`pages/ContainerDetail/`).
-  - **Historical Telemetry Time-Series Charts (`ContainerHistoricalCharts.tsx`):** Responsive Recharts Area charts rendering real-time CPU % load and memory usage trends with dynamic color degradation, custom tooltips, and memory limit context.
+  - **Historical Telemetry Time-Series Charts (`ContainerHistoricalCharts.tsx`):** Responsive `ObsidianAreaChart` charts rendering real-time CPU % load and memory usage trends with dynamic color degradation, custom tooltips, and memory limit context.
   - **Case-Insensitive Normalized Data Accessor (`inspectHelpers.ts`):** Bridges Docker daemon PascalCase properties with client-side camelCase structures, ensuring complete and error-free display of Environment Variables (`Env`), Exposed Port Bindings, Connected Docker Networks, and Storage Volume Mounts.
   - **Zero-Downtime Live Resource Tuning (`POST /api/containers/{id}/update`):** Dynamically adjust CPU cores (`NanoCpus`), RAM limits (`Memory`), and Restart Policies without stopping or restarting the container.
   - **Integrated Live Logs & Interactive xterm Terminal:** Full-screen xterm.js interactive shell (`TerminalTab.tsx`) and keyword-filtered, auto-scrolling SSE log viewer (`LogsTab.tsx`).
@@ -253,11 +261,9 @@ Corvus is built from the ground up to challenge the misconception that modern en
   - **Clickable Published Ports:** External published ports (`host:port ↗`) behave as direct anchor links opening in a new browser tab with event bubbling isolation.
 - **📦 OCI Registry Image Sentinel & Digest Tracking:**
   - **Zero-Bandwidth Manifest Inspection (`OciRegistryClient.cs`):** Performs zero-byte HEAD requests to `/v2/{repo}/manifests/{tag}` against Docker Hub, GitHub Container Registry (GHCR), and Quay to detect upstream image releases without downloading heavy layers.
-  - **One-Click Safe Recreate (`POST /api/containers/{id}/recreate`):** Amber "Update Available" indicator badge across container lists and 1-click recreate modal (`ImageUpdateModal.tsx`) pulling the latest image and seamlessly re-spawning the container with identical configuration.
-- **📝 Docker Compose YAML Inspector & Safe In-Place Editor:**
-  - **Path-Traversal Protected YAML Service (`ComposeFileService.cs`, `ComposeEndpoints.cs`):** Resolves Compose files via container labels, strictly blocks directory traversal (`..`), and automatically takes timestamped `.bak` backups before writing to disk.
-  - **Modular In-Browser Editor (`ComposeConfigModal.tsx`):** Monospace YAML editor with line counts, file size indicators, and "Save & Restart Stack" capabilities.
-  - **Docker Compose Stack Bulk Actions (`ComposeStackGroup.tsx`):** Bulk Restart Stack, Start Stack, and Stop Stack actions directly on Compose project headers.
+  - **Image updates** `POST /api/containers/{id}/recreate` attempts to replace a local container with a new image. Service can be interrupted. Check deployment status and health after the operation.
+- **📝 Compose projects**
+  - Admins can edit existing projects managed by the selected Linux agent. The project header also offers group start, stop and restart actions.
 - **🛡️ Event-Driven Auto-Healing & Inbound Deploy Webhooks:**
   - **Loop-Guarded Container Auto-Recovery (`AutoHealingService.cs`):** Revives crashed containers upon abnormal exit codes (ExitCode != 0, OOMKilled), guarded by a thread-safe sliding window (max 2 restarts within 15 minutes) to avoid infinite flapping loops.
   - **Instant Recovery Notifications (`NotificationService.cs`):** Multi-channel alerts dispatched across Discord, Telegram, Slack, SMTP, Ntfy, and Webhooks on successful auto-restart.
@@ -315,9 +321,43 @@ Corvus is built from the ground up to challenge the misconception that modern en
   - SQLite WAL mode with `PRAGMA busy_timeout = 5000;`, `PRAGMA synchronous = NORMAL;`, `PRAGMA cache_size = -2000;`.
   - Container-level glibc arena constraints (`MALLOC_ARENA_MAX=2`) and zero-body streaming response reads to eliminate multi-threaded memory bloat.
   - Composite indexes on time-series telemetry tables (`004_performance_indexes.sql`).
-  - Route code-splitting via `React.lazy` and Vite `manualChunks` (initial bundle <200 KB).
+  - Pages load on demand with `React.lazy` and Vite.
 
 </details>
+
+---
+
+## Enabling management tools
+
+### SSH
+
+[Optional Linux host access](docs/host-access.md) provisions a separate SSH account, systemd and a dedicated file root. Disabled by default.
+
+Admins can open SSH terminals for preconfigured hosts. Each target has a separate identity and host key. See the [SSH guide](docs/ssh.md).
+
+### Linux
+
+Admins can inspect processes, storage, cron and systemd timers on each system. Signalling processes and managing timers require explicit permission. [Setup](docs/system-tools.md).
+
+### Docker
+
+Docker inventory now supports image pulls, volume and network creation, network attachments and confirmed removal. Target and admin permissions are checked for each operation.
+
+### SQLite
+
+Create, verify and stage Hub SQLite snapshots for recovery from Backups. [Recovery guide](docs/backups.md).
+
+### Automation
+
+Schedule automations pinned to a specific host and container. Enable, run and review previous executions from the automation page. [Scheduling and restore behavior](docs/automations.md).
+
+### Files
+
+Manage files inside a dedicated opt-in root on the selected host. [Setup](docs/files.md).
+
+### UI
+
+Updated mobile navigation, theme controls, shared forms and admin links across the application.
 
 ---
 
@@ -327,14 +367,14 @@ Corvus is built from the ground up to challenge the misconception that modern en
 Corvus Architecture:
 ┌────────────────────────────────────────────────────────┐
 │               Corvus Web Dashboard                    │
-│   (React 19 + TypeScript + Tailwind v4 + Recharts)    │
+│   (React 19 + TypeScript + Tailwind v4 + daisyUI 5)   │
 │   [Routes: Dashboard, Services, Containers, Uptime,    │
 │            Metrics, Settings, Public Status (/status)] │
 └───────────────────────────┬────────────────────────────┘
                             │ REST API + SSE Stream (/api/stream/events)
 ┌───────────────────────────▼────────────────────────────┐
 │               Corvus Core Engine                       │
-│       ASP.NET Core Minimal API (.NET 9 Native AOT)     │
+│       ASP.NET Core Minimal API (.NET 10 Native AOT)     │
 ├───────────────────────────┬────────────────────────────┤
 │  Docker REST API Client   │  SQLite + Dapper.AOT       │
 │  (SocketsHttpHandler)     │  (DbUp Migrations 001-006) │
@@ -407,18 +447,75 @@ labels:
 | `GET /api/systems` | List registered fleet systems with live CPU, RAM, Disk metrics |
 | `POST /api/systems` | Register a new edge node and issue agent token |
 | `GET /api/systems/{id}/stream` | **SSE:** 100ms adaptive high-frequency telemetry stream |
-| `GET /agent/connect` | **WSS Tunnel:** Secure bidirectional Edge Agent connection |
-| `GET /api/systemd/services` | List whitelist-filtered Linux systemd services |
-| `POST /api/systemd/services/{name}/restart` | Restart systemd unit |
-| `GET /api/systemd/services/{name}/logs` | Stream live systemd journalctl execution logs |
+| `GET /api/v1/agent/tunnel` | **WSS Tunnel:** Secure bidirectional Edge Agent connection |
+| `GET /api/v1/systems/{id}/docker/inventory/{kind}` | Read-only image, volume or network listing for admins |
+| `GET /api/containers/{id}/resources` | Read the target container's CPU, memory, swap and restart settings |
+| `PATCH /api/containers/{id}/resources` | Apply specified resource settings to the target container |
+| `WS /api/containers/{id}/terminal?systemId={target}&shell=auto` | Open an admin shell in the selected container |
+| `GET /api/v1/systems/{id}/capabilities` | Check tools and actions available to the current role on the selected target |
+| `GET /api/v1/compose/projects/inventory?systemId={id}` | Admins can list project names, container counts and project location status |
+| `GET /api/v1/systems/{id}/systemd` | List services and their current states |
+| `POST /api/v1/systems/{id}/systemd/{unitName}/action` | Control a service with a JSON body such as `{"action":"restart"}` |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs` | Read a snapshot of the last `lines` records (default 100) |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs/live` | Read a journal page and its continuation cursor |
+| `GET /api/compose/{projectName}/file` | Read YAML, optional `.env` and `revision` |
+| `PUT /api/compose/{projectName}/file` | Save with `expectedRevision` and return the new revision |
+| `POST /api/compose/{projectName}/deploy` | Apply the saved revision supplied in `If-Match` |
 | `GET /api/activity` | Structured audit trail and event timeline |
+
+### Mobile navigation and Panel layout
+
+On mobile, use the four shortcuts and **More** in the bottom bar. Check the active system before taking action. Choose **Panel** in the desktop header or under **More** on mobile. On desktop, use the left sidebar to navigate. You can return to the classic layout using the same control. Your browser remembers the choice. To sign out, use the logout icon in the desktop header or **More → Log Out** on mobile.
+
+Panel shows the last hour of CPU and RAM history for the selected system. Tap the chart or focus it and use the arrow keys to inspect samples. Select a column heading to sort Docker containers or services. Expand a row to see its details.
+
+### Access on the selected system
+
+Use `local-host` for the Hub or a registered agent ID for a remote system. The dashboard reports access to Docker inventory, Compose, systemd and journals. Check the connection if the agent is offline. Update the agent if the response says `upgrade_required`. A status of `unavailable` means the check did not return a usable result. An online host can still lack individual tools.
+
+In **Containers → Compose groups**, admins can inspect existing projects in place. Inventory requests require an explicit target. Responses omit file paths, YAML and environment variables. A recognized location does not guarantee write access. File access, project ownership and revisions are checked during editing. The agent leaves external projects read-only unless the operator explicitly adds them to its allowlist. In the monitoring profile the proxy blocks Docker writes. `CORVUS_DOCKER_READ_ONLY=true` limits Docker actions advertised by the Hub in the panel. This setting alone does not block API writes.
+
+### Docker inventory, terminal and resources
+
+Open Docker inventory on the Containers page. It requests only the selected list of `images`, `volumes` or `networks`. Images show the first tag or ID and size. Volumes and networks show their driver. This read-only API omits driver options, mount paths and Docker labels. Each type is limited to 1,024 entries and an 8 MiB Docker response.
+
+To use remote terminals and resource management, enable Hub authentication, sign in as an admin and upgrade the agent. Supply the full 64-character container ID and an explicit target. Resource requests accept `X-System-Id` or `systemId`. For example, `{"cpuCores":0.5}` changes only the CPU limit. If the current combined memory and swap limit is zero or smaller than the requested RAM limit, set both together. For example, `{"memoryMb":64,"memorySwapMb":128}` allows 64 MiB of RAM and up to 64 MiB of additional swap. A current value of -1 means unlimited swap. Read the current settings before retrying an unconfirmed Docker update.
+
+Remote terminals are disabled by default. Set `CORVUS_ALLOW_TERMINAL=true` only on trusted agents. Reverse proxies must preserve the original `Host` and forward `X-Forwarded-Proto` through a trusted proxy for HTTPS. The browser must connect from the same origin. Each agent connection allows one terminal, with a 64 KiB message limit and a 30-minute session limit. Changing the target or hiding the browser tab closes the remote connection. Exit the shell before disconnecting. Closing a connection does not guarantee every process inside the container exits.
+
+### systemd and journal access
+
+Use `local` for the Hub or the registered agent ID for a remote system. Include the full unit name, such as `nginx.service`. With authentication enabled, signed-in users can list services. Only admins can read logs, edit Compose projects or send `start`, `stop`, `restart`, `enable` and `disable` actions.
+
+Request `/api/v1/systems/{id}/systemd/{unitName}/logs/live?lines=100` without a cursor. Pass the returned `cursor` as a URL-encoded query parameter on the next request. **Follow live** waits two seconds after each response and keeps repeated entries. HTTP 410 means the previous record could not be matched. Restart without a cursor. If an older agent returns 501, use the `/logs` snapshot and refresh manually.
+
+### Remote Compose
+
+Set the `X-System-Id` header or `systemId` query parameter to the agent ID or `local-host` on every request. Blank or conflicting targets return 400. Only the legacy file and deploy routes default to the local Hub when both are omitted. A failed remote request never redirects to the Hub. Both `/api/compose` and `/api/v1/compose` work.
+
+By default, the Linux agent manages existing `stacks/<project>/compose.yaml` projects beside its executable and their optional `.env`. To edit an external project in place, explicitly allow it on the target agent. Add the following to the agent service only when you intend to grant full access to the project directory.
+
+```yaml
+environment:
+  CORVUS_COMPOSE_PROJECTS: '[{"name":"lab","directory":"/srv/lab","files":["compose.yaml","override.yaml"]}]'
+volumes:
+  - /srv/lab:/srv/lab
+```
+
+An authenticated admin session is required. Permission covers reading and saving the first YAML file and the adjacent `.env` file, including creating `.env`, and applying all YAML files in order. Every file contributes to the revision. Docker labels must confirm the project name, working directory and ordered files for at least one container and every other member. Project names and directories must be unique in the allowlist. Invalid configuration disables file operations.
+
+Use only trusted directories protected from changes by other users. Symlinks, multiple hard links, special files and alternate environment files are rejected. A working directory does not sandbox file references inside YAML or constrain Docker privileges. Treat admins who can apply Compose projects as trusted host operators. Use one writer per project. Setting the same variable on the local Hub restricts editing to listed projects. An unconfigured Hub preserves its existing local path resolution.
+
+Use the revision from the selected node for `expectedRevision` and the new revision from the save response for `If-Match`. A 409 indicates a revision conflict or a project the agent could not verify. Check the target, project labels and files, then reload. A 501 means the agent lacks managed Compose support. Upgrade it before editing. An offline agent returns 503.
+
+**Runtime requirements.** Default images do not guarantee the required CLI tools or host access. The selected host needs `systemctl` and system bus access for service management, plus `journalctl` and journal read permissions for logs. Applying Compose requires Docker access, the Docker CLI with the Compose plugin and writable project files.
 
 ---
 
 ## 🛠️ Development & Building from Source
 
 ### Prerequisites
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Node.js 20+](https://nodejs.org/)
 
 ### Building the Project
@@ -433,20 +530,31 @@ labels:
    cd ../Corvus.Api
    dotnet run
    ```
-3. **Running Automated Tests (573 Total):**
+
+   On Windows with Docker Desktop in Linux container mode, set `$env:DOCKER_HOST = 'npipe:////./pipe/dockerDesktopLinuxEngine'` in PowerShell before running the backend or Docker-dependent tests.
+
+3. **Running Automated Tests:**
    ```bash
-   # Backend Tests (487 passing xUnit tests)
+   # Backend Tests
    dotnet test tests/Corvus.Api.Tests
 
-   # Frontend Tests (86 passing Vitest tests)
+   # Frontend Tests
    cd src/Corvus.Web && npm test
    ```
 
 ---
 
+### Publishing from GitHub Actions
+
+Set the repository variable `CORVUS_READY_URL` to the Hub HTTPS endpoint ending in `/api/ready`. Configure the `DEPLOY_URL`, `DEPLOY_TOKEN` and `DEPLOY_PAYLOAD` secrets. Before upgrading, save a consistent SQLite backup and the running image digests. The deployment service pulls the Hub by `latest`, so this tag changes before the live check. The agent tag changes only after the Hub returns the expected build ID.
+
+Before handing off to the deployment script, the workflow can restore Hub `latest` if it still points to this run’s digest. After handoff, a timeout, rejection or agent failure leaves Hub `latest` untouched because SQLite may already have migrated. A partial agent tag update is reverted only if it still matches this run. The workflow never downgrades SQLite.
+
+Before retrying, compare the previous digests in the Actions step summary with the running Hub, check deployment status, `/api/ready` and the SQLite schema. If rollback is necessary, stop writes, preserve the current database and restore a verified, compatible backup before starting the previous Hub.
+
 ## 💡 Inspirations & Credits
 
-Corvus is inspired by the architectural philosophies of pioneering open-source homelab, container management, and observability tools, re-imagined from the ground up as a single, ultra-lightweight .NET 9 Native AOT command center:
+Corvus is inspired by the architectural philosophies of pioneering open-source homelab, container management, and observability tools, re-imagined from the ground up as a single, ultra-lightweight .NET 10 Native AOT command center:
 - [Uptime Kuma](https://github.com/louislam/uptime-kuma) — Health monitoring philosophy and status page concepts
 - [Beszel](https://github.com/henrygd/beszel) — Compact telemetry and system resource metrics approach
 - [Portainer](https://github.com/portainer/portainer) — Container lifecycle management vision
@@ -459,4 +567,3 @@ Corvus is inspired by the architectural philosophies of pioneering open-source h
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
-

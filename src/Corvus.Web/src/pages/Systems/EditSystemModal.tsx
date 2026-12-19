@@ -68,7 +68,7 @@ export const EditSystemModal: React.FC<EditSystemModalProps> = ({
       title={t('systems.editModal.title')}
       subtitle={system.name}
       icon={
-        <div className="p-2 rounded-[var(--radius-md)] bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+        <div className="p-2 rounded-[var(--radius-md)] bg-cloud-200/10 text-cloud-200 border border-cloud-200/20">
           <Pencil className="w-4 h-4" />
         </div>
       }

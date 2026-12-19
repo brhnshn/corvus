@@ -1,3 +1,5 @@
+import { TargetAccess } from '../../components/TargetAccess';
+import { useAccess } from '../../hooks/useCapabilities';
 import React from 'react';
 import { RefreshCw, Layers } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -15,6 +17,10 @@ export interface SystemdUnitsTabProps {
 export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
   isAdmin = true
 }) => {
+  const { allows } = useAccess();
+  const canRead = allows('systemd.read');
+  const canManage = isAdmin && allows('systemd.manage');
+  const canReadLogs = isAdmin && allows('journal.read');
   const { t } = useI18n();
   const {
     units,
@@ -28,7 +34,9 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
     activeSystemId,
     setActiveSystemId,
     logsModalUnit,
-    setLogsModalUnit,
+    closeLogs,
+    follow,
+    toggleFollow,
     logs,
     loadingLogs,
     logLines,
@@ -45,7 +53,7 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
     activeCount,
     failedCount,
     inactiveCount
-  } = useSystemdUnits({ isAdmin });
+  } = useSystemdUnits({ isAdmin: canManage, canRead, canReadLogs });
 
   return (
     <div className="space-y-4">
@@ -68,8 +76,10 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
         />
       </MotionItem>
 
+      <TargetAccess features={['systemd', 'journal']} />
+
       {/* Linux Harici Bilgilendirme Şeridi */}
-      {units.length === 0 && !loading && (
+      {canRead && units.length === 0 && !loading && (
         <MotionItem staggerIndex={1}>
           <div className="p-4 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-center space-y-2">
             <Layers className="w-8 h-8 mx-auto text-[var(--text-muted)]" />
@@ -84,7 +94,7 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
       )}
 
       {/* Yükleniyor Göstergesi */}
-      {loading && (
+      {canRead && loading && (
         <div className="flex flex-col items-center justify-center py-16 text-[var(--text-muted)]">
           <RefreshCw className="w-6 h-6 animate-spin text-[var(--cloud-300)] mb-2" />
           <span className="text-xs font-mono">{t('services.systemdRefreshing')}</span>
@@ -112,7 +122,8 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
                     <SystemdUnitRow
                       key={u.name}
                       unit={u}
-                      isAdmin={isAdmin}
+                      isAdmin={canManage}
+                      canReadLogs={canReadLogs}
                       isBusy={actionLoading[u.name] || false}
                       onOpenLogs={openLogs}
                       onRequestConfirm={(unitName, action) => setConfirmModal({ unitName, action })}
@@ -130,7 +141,9 @@ export const SystemdUnitsTab: React.FC<SystemdUnitsTabProps> = ({
       <SystemdLogsModal
         unitName={logsModalUnit}
         isOpen={Boolean(logsModalUnit)}
-        onClose={() => setLogsModalUnit(null)}
+        onClose={closeLogs}
+        follow={follow}
+        onToggleFollow={toggleFollow}
         logs={logs}
         loadingLogs={loadingLogs}
         logLines={logLines}

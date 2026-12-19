@@ -18,6 +18,10 @@ public partial class DeploymentEngine
 
         void AppendLog(string chunk)
         {
+            const int logLimit = 256 * 1024;
+            if (logBuffer.Length >= logLimit) return;
+            if (chunk.Length > logLimit - logBuffer.Length)
+                chunk = chunk[..(logLimit - logBuffer.Length)];
             logBuffer.Append(chunk);
             var payload = JsonSerializer.Serialize(new DeploymentLogChunkEventPayload(
                 "log",
@@ -49,6 +53,7 @@ public partial class DeploymentEngine
         AppendLog($"Hedef İmaj: {imageName} | Yeniden Başlatma: {request.RestartPolicy ?? "unless-stopped"}\n\n");
 
         string? createdContainerId = null;
+        bool healthy = false;
 
         try
         {
@@ -71,11 +76,10 @@ public partial class DeploymentEngine
 
             // İmaj ID çözümü
             var imgInspect = await _dockerClient.InspectImageAsync(imageName);
-            if (imgInspect != null)
-            {
-                record.NewDigest = imgInspect.Id;
-                AppendLog($"İmaj ID: {imgInspect.Id}\n");
-            }
+            if (string.IsNullOrWhiteSpace(imgInspect?.Id))
+                throw new InvalidOperationException("İmaj kimliği doğrulanamadı.");
+            record.NewDigest = imgInspect.Id;
+            AppendLog($"İmaj ID: {imgInspect.Id}\n");
 
             // Adım 2: Konteyner Oluşturma (Creating)
             await ChangeStepAsync("recreating");
@@ -115,6 +119,9 @@ public partial class DeploymentEngine
             }
 
             createdContainerId = createRes.Id;
+            var created = await _dockerClient.InspectContainerAsync(createdContainerId);
+            if (created?.Id != createdContainerId || created.Image != imgInspect.Id)
+                throw new InvalidOperationException("Oluşturulan örneğin imaj kimliği doğrulanamadı.");
             AppendLog($"\u001b[32m✔ Konteyner başarıyla oluşturuldu (ID: {createdContainerId[..Math.Min(12, createdContainerId.Length)]}).\u001b[0m\n\n");
 
             // Adım 3: Başlatma & Canlılık Doğrulama (Starting & Healthcheck)
@@ -127,18 +134,8 @@ public partial class DeploymentEngine
                 throw new InvalidOperationException($"Konteyner başlatılamadı: {startRes.Message}");
             }
 
-            AppendLog("Konteyner başlatıldı. Erken kararlılık kontrol ediliyor (1.5s)...\n");
-            await Task.Delay(1500);
-
-            var inspectAfter = await _dockerClient.InspectContainerAsync(createdContainerId);
-            if (inspectAfter?.State?.Running != true)
-            {
-                string exitCode = inspectAfter?.State?.ExitCode.ToString() ?? "unknown";
-                string err = inspectAfter?.State?.Error ?? "Bilinmeyen hata";
-                throw new InvalidOperationException($"Konteyner başlatıldıktan hemen sonra durdu (ExitCode: {exitCode}, Error: {err}).");
-            }
-
-            AppendLog("\u001b[32m✔ Konteyner sağlıklı şekilde çalışıyor!\u001b[0m\n\n");
+            await ContainerReplacement.WaitHealthyAsync(_dockerClient, createdContainerId);
+            healthy = true;
 
             // Başarılı Tamamlama
             stopwatch.Stop();
@@ -173,12 +170,12 @@ public partial class DeploymentEngine
             _logger.LogError(ex, "Sıfırdan dağıtım başarısız oldu: {DeploymentId}", record.Id);
 
             // Başarısızlık durumunda oluşturulan geçici konteyneri otomatik temizle (Artık/Öksüz konteyner bırakmama garantisi)
-            if (!string.IsNullOrWhiteSpace(createdContainerId))
+            if (!healthy && !string.IsNullOrWhiteSpace(createdContainerId))
             {
                 try
                 {
                     AppendLog($"\u001b[33mBaşarısız olan geçici konteyner temizleniyor ({createdContainerId[..Math.Min(12, createdContainerId.Length)]})...\u001b[0m\n");
-                    await _dockerClient.DeleteContainerAsync(createdContainerId, force: true, removeVolumes: false);
+                    ContainerReplacement.Require(await _dockerClient.DeleteContainerAsync(createdContainerId, force: true, removeVolumes: false));
                     AppendLog("\u001b[32m✔ Geçici konteyner temizlendi.\u001b[0m\n");
                 }
                 catch (Exception cleanupEx)
@@ -221,11 +218,6 @@ public partial class DeploymentEngine
                 }
             }
 
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(5000);
-                _completionSources.TryRemove(record.Id, out _);
-            });
         }
     }
 

@@ -35,20 +35,20 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-white/10 bg-white/[0.02]">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-white/[0.06] border border-white/10 text-[#eceef6]">
-            <Layers className="w-5 h-5 text-[#d5d5dc]" />
+          <div className="p-2 rounded-xl bg-white/[0.06] border border-white/10 text-text-primary">
+            <Layers className="w-5 h-5 text-cloud-200" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-[#eceef6] flex items-center gap-2">
+            <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
               <span>{t('uptime.discoveredContainers')}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-white/[0.08] text-[#d5d5dc] font-normal">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-white/[0.08] text-cloud-200 font-normal">
                 {unmonitoredServices.length}
               </span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
                 {domainServices.length} web
               </span>
             </h3>
-            <p className="text-xs text-[#9ba0b5]">
+            <p className="text-xs text-text-secondary">
               {t('uptime.discoveredContainersDesc')}
             </p>
           </div>
@@ -61,8 +61,8 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
             onClick={() => setOnlyWithDomain(!onlyWithDomain)}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
               onlyWithDomain
-                ? 'bg-white text-black border-transparent shadow-sm'
-                : 'bg-white/[0.04] text-[#9ba0b5] border-white/10 hover:text-[#eceef6]'
+                ? 'bg-cloud-200 text-[var(--on-action)] border-transparent shadow-sm'
+                : 'bg-white/[0.04] text-text-secondary border-white/10 hover:text-text-primary'
             }`}
             title={t('uptime.onlyWithDomain')}
           >
@@ -71,20 +71,20 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
           </button>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#9ba0b5] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder={t('common.search')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-[#eceef6] text-xs placeholder:text-[#9ba0b5]/50 focus:outline-none focus:border-white/20 transition-colors w-40 sm:w-44"
+              className="pl-8 pr-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-text-primary text-xs placeholder:text-text-secondary/50 focus:outline-none focus:border-white/20 transition-colors w-40 sm:w-44"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className="px-3 py-1.5 rounded-xl text-xs text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="px-3 py-1.5 rounded-xl text-xs text-text-secondary hover:text-text-primary hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             {isOpen ? t('common.hide') : t('common.show')}
           </button>
@@ -95,7 +95,7 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
       {isOpen && (
         <div className="p-6">
           {filtered.length === 0 ? (
-            <div className="text-center py-8 text-xs text-[#9ca3af] space-y-2">
+            <div className="text-center py-8 text-xs text-text-secondary space-y-2">
               <p>
                 {onlyWithDomain && domainServices.length === 0
                   ? t('uptime.noDiscoveredWithDomain')
@@ -105,7 +105,7 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
                 <button
                   type="button"
                   onClick={() => setOnlyWithDomain(false)}
-                  className="text-xs text-[#eceef6] underline font-medium cursor-pointer"
+                  className="text-xs text-text-primary underline font-medium cursor-pointer"
                 >
                   {t('uptime.clearFilter')}
                 </button>
@@ -120,18 +120,18 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-bold text-[#eceef6] shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-bold text-text-primary shrink-0">
                         {service.icon ? (
                           <span>{service.icon}</span>
                         ) : (
-                          <Server className="w-4 h-4 text-[#9ba0b5]" />
+                          <Server className="w-4 h-4 text-text-secondary" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-[#eceef6] truncate group-hover:text-white transition-colors">
+                        <h4 className="text-xs font-bold text-text-primary truncate group-hover:text-white transition-colors">
                           {service.name}
                         </h4>
-                        <span className="text-[11px] text-[#9ba0b5] truncate block">
+                        <span className="text-[11px] text-text-secondary truncate block">
                           {service.category || 'Docker'}
                         </span>
                       </div>
@@ -143,7 +143,7 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
                   </div>
 
                   {/* Target Details */}
-                  <div className="text-[11px] font-mono text-[#9ba0b5] bg-white/[0.02] px-3 py-1.5 rounded-xl border border-white/10 truncate">
+                  <div className="text-[11px] font-mono text-text-secondary bg-white/[0.02] px-3 py-1.5 rounded-xl border border-white/10 truncate">
                     {service.url || (service.port ? `Port: ${service.port}` : t('uptime.internalNetworkContainer'))}
                   </div>
 
@@ -151,7 +151,7 @@ export const DiscoveredServicesSection: React.FC<DiscoveredServicesSectionProps>
                   <button
                     type="button"
                     onClick={() => onEnableUptime(service)}
-                    className="w-full py-2 px-3 rounded-xl bg-white text-black hover:bg-[#eceef6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                    className="btn btn-cloud w-full"
                   >
                     <Zap className="w-3.5 h-3.5" />
                     <span>{t('uptime.enableConfirmBtn')}</span>

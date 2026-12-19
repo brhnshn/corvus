@@ -65,7 +65,7 @@ export const SystemsTableHeader: React.FC<SystemsTableHeaderProps> = ({
         {visibleColumns.cpu && (
           <th
             onClick={() => onSortByChange('cpu')}
-            className="py-4 px-5 cursor-pointer hover:text-[#eceef5] transition-colors group whitespace-nowrap"
+            className="py-4 px-5 cursor-pointer hover:text-text-primary transition-colors group whitespace-nowrap"
           >
             <div className="inline-flex items-center gap-2">
               <Cpu className="w-4 h-4 stroke-[1.8] shrink-0" />
@@ -79,7 +79,7 @@ export const SystemsTableHeader: React.FC<SystemsTableHeaderProps> = ({
         {visibleColumns.ram && (
           <th
             onClick={() => onSortByChange('ram')}
-            className="py-4 px-5 cursor-pointer hover:text-[#eceef5] transition-colors group whitespace-nowrap"
+            className="py-4 px-5 cursor-pointer hover:text-text-primary transition-colors group whitespace-nowrap"
           >
             <div className="inline-flex items-center gap-2">
               <HardDrive className="w-4 h-4 stroke-[1.8] shrink-0" />
@@ -93,7 +93,7 @@ export const SystemsTableHeader: React.FC<SystemsTableHeaderProps> = ({
         {visibleColumns.disk && (
           <th
             onClick={() => onSortByChange('disk')}
-            className="py-4 px-5 cursor-pointer hover:text-[#eceef5] transition-colors group whitespace-nowrap"
+            className="py-4 px-5 cursor-pointer hover:text-text-primary transition-colors group whitespace-nowrap"
           >
             <div className="inline-flex items-center gap-2">
               <Database className="w-4 h-4 stroke-[1.8] shrink-0" />
@@ -107,7 +107,7 @@ export const SystemsTableHeader: React.FC<SystemsTableHeaderProps> = ({
         {visibleColumns.gpu && (
           <th className="py-4 px-5 whitespace-nowrap">
             <div className="inline-flex items-center gap-2">
-              <Cpu className="w-4 h-4 stroke-[1.8] text-[#7c7cff] shrink-0" />
+              <Cpu className="w-4 h-4 stroke-[1.8] text-cloud-200 shrink-0" />
               <span>{t('systems.columns.gpu')}</span>
             </div>
           </th>
@@ -117,7 +117,7 @@ export const SystemsTableHeader: React.FC<SystemsTableHeaderProps> = ({
         {visibleColumns.load && (
           <th
             onClick={() => onSortByChange('load')}
-            className="py-4 px-5 cursor-pointer hover:text-[#eceef5] transition-colors group whitespace-nowrap"
+            className="py-4 px-5 cursor-pointer hover:text-text-primary transition-colors group whitespace-nowrap"
           >
             <div className="inline-flex items-center gap-2">
               <Activity className="w-4 h-4 stroke-[1.8] shrink-0" />

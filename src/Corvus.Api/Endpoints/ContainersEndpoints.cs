@@ -18,7 +18,11 @@ public static partial class ContainersEndpoints
         MapPowerStateEndpoints(group);
         MapMetricsAndLogsEndpoints(group);
         MapTerminalEndpoints(group);
-        MapUpdateAndConfigEndpoints(group, app);
+        group.MapGet("/{id}/resources", ReadResourcesAsync).RequireAdmin();
+        group.MapPatch("/{id}/resources", HandleUpdateResourcesAsync).RequireAdmin();
+        group.MapPost("/{id}/resources", HandleUpdateResourcesAsync).RequireAdmin();
+        group.MapPost("/{id}/update-config", HandleUpdateResourcesAsync).RequireAdmin();
+        MapUpdateAndConfigEndpoints(group.MapGroup("").AddEndpointFilter<LocalDockerFilter>(), app);
     }
 
     private static void MapLifecycleEndpoints(RouteGroupBuilder group)
@@ -43,11 +47,7 @@ public static partial class ContainersEndpoints
             }
             else
             {
-                var raw = ringBuffer.GetCachedContainers(systemId);
-                if (raw.Count == 0)
-                {
-                    raw = await systemRepo.GetCachedContainersAsync(systemId);
-                }
+                var raw = ringBuffer.GetInventory(systemId) ?? await systemRepo.GetCachedContainersAsync(systemId);
 
                 var mapped = raw.Select(c =>
                 {
@@ -68,7 +68,9 @@ public static partial class ContainersEndpoints
                         Status = c.Status ?? "",
                         Created = 0,
                         Ports = ParsePorts(c.PortsJson),
-                        Labels = new Dictionary<string, string>(),
+                        Labels = c.ComposeProject is { Length: > 0 and <= 128 } project
+                            ? new Dictionary<string, string> { ["com.docker.compose.project"] = project }
+                            : new Dictionary<string, string>(),
                         Tags = new List<string>()
                     };
                 }).ToList();

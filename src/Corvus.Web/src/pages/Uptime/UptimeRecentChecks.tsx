@@ -53,7 +53,7 @@ export const UptimeRecentChecks: React.FC<UptimeRecentChecksProps> = ({
             onClick={() => setFilterStatus('all')}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
               filterStatus === 'all'
-                ? 'bg-white text-black font-semibold shadow-xs'
+                ? 'bg-cloud-200 text-[var(--on-action)] font-semibold shadow-xs'
                 : 'text-white/60 hover:text-white'
             }`}
           >

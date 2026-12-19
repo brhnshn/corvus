@@ -13,6 +13,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
   containerName,
 }) => {
   const {
+    target,
     terminalElementRef,
     xtermRef,
     connectionState,
@@ -28,11 +29,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
     <div
       className={`
         surface rounded-[24px] border border-white/10 p-5 sm:p-6 space-y-4 animate-rv shadow-xl flex flex-col
-        ${isFullscreen ? 'fixed inset-4 z-50 rounded-2xl bg-[#0d0e15]' : 'h-[650px]'}
+        ${isFullscreen ? 'fixed inset-4 z-50 rounded-2xl bg-bg-canvas' : 'h-[650px]'}
       `}
     >
       <TerminalToolbar
-        containerName={containerName}
+        containerName={target + " / " + containerName}
         connectionState={connectionState}
         errorMessage={errorMessage}
         shell={shell}
@@ -46,7 +47,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({
       {/* Terminal Gömülü Alanı */}
       <div
         ref={terminalElementRef}
-        className="flex-1 w-full bg-[#0a0c10] border border-white/10 rounded-2xl p-3 overflow-hidden shadow-inner"
+        className="flex-1 w-full bg-bg-canvas border border-white/10 rounded-2xl p-3 overflow-hidden shadow-inner"
       />
     </div>
   );

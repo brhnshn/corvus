@@ -94,14 +94,14 @@ export const ContainerResourcesTab: React.FC<ContainerResourcesTabProps> = ({
         <div
           className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-xs ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/25 text-[#34d399]'
-              : 'bg-rose-500/10 border-rose-500/25 text-[#f87171]'
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-status-up'
+              : 'bg-rose-500/10 border-rose-500/25 text-status-down'
           }`}
         >
           {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-[#34d399] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-status-up shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-[#f87171] shrink-0" />
+            <AlertCircle className="w-4 h-4 text-status-down shrink-0" />
           )}
           <span className="font-medium">{statusMessage.text}</span>
         </div>
@@ -124,7 +124,7 @@ export const ContainerResourcesTab: React.FC<ContainerResourcesTabProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-black bg-white hover:bg-[var(--border-subtle)] rounded-xl shadow-lg transition-all disabled:opacity-50 cursor-pointer"
+            className="btn btn-cloud"
           >
             {saving ? (
               <>

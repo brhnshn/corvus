@@ -46,7 +46,7 @@ export const EditServiceCheckTypeSection: React.FC<EditServiceCheckTypeSectionPr
           {options.map((opt) => (
             <label key={opt.value} className={`flex flex-col items-center justify-center p-2.5 rounded-xl border cursor-pointer text-xs transition-all ${
               checkType === opt.value
-                ? 'bg-white text-black font-semibold border-white shadow-xs'
+                ? 'bg-cloud-200 text-[var(--on-action)] font-semibold border-white shadow-xs'
                 : 'bg-white/[0.02] border-white/10 text-white/60 hover:text-white hover:bg-white/[0.05]'
             }`}>
               <input

@@ -29,7 +29,7 @@ export const PruneFooter: React.FC<PruneFooterProps> = ({
       {hasResult ? (
         <button
           onClick={onDone}
-          className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-medium text-xs text-[#0a0d14] transition-colors cursor-pointer shadow-lg shadow-emerald-500/20"
+          className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 font-medium text-xs text-bg-canvas transition-colors cursor-pointer shadow-lg shadow-emerald-500/20"
         >
           {t('containers.pruneDoneButton')}
         </button>

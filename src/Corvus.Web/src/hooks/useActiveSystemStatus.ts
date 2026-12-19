@@ -3,13 +3,12 @@ import { systemsApi } from '../api/systems';
 import type { SystemStatus } from '../types/systems';
 import {
   readActiveSystem,
-  setActiveSystem,
   DEFAULT_SYSTEM_ID,
-  DEFAULT_SYSTEM_NAME,
   ACTIVE_SYSTEM_CHANGED_EVENT,
 } from './activeSystemStore';
 
 const POLL_INTERVAL_MS = 30000;
+const REQUEST_TIMEOUT_MS = 15000;
 
 const readActiveSystemId = (): string => readActiveSystem().id;
 
@@ -21,27 +20,28 @@ export function useActiveSystemStatus(): SystemStatus | null {
   const [status, setStatus] = useState<SystemStatus | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    // Depolama yazılamıyorsa aynı id için sıfırlamayı tekrar tekrar tetikleme
-    let lastResetId: string | null = null;
+    let generation = 0;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
     const load = async () => {
+      const request = ++generation;
+      const activeId = readActiveSystemId();
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        if (request !== generation) return;
+        generation++;
+        setStatus(null);
+      }, REQUEST_TIMEOUT_MS);
       try {
         const systems = await systemsApi.getSystems();
-        if (cancelled) return;
-        const activeId = readActiveSystemId();
+        if (request !== generation || activeId !== readActiveSystemId()) return;
         const found = systems.find((s) => s.id === activeId);
-
-        if (!found && activeId !== DEFAULT_SYSTEM_ID) {
-          if (lastResetId === activeId) return;
-          lastResetId = activeId;
-          setActiveSystem(DEFAULT_SYSTEM_ID, DEFAULT_SYSTEM_NAME);
-          return;
-        }
-
-        setStatus(found?.status ?? null);
+        // Envanter yalnız durum bildirir. İşlem hedefini sadece kullanıcı seçebilir.
+        setStatus(found?.status ?? (activeId === DEFAULT_SYSTEM_ID ? null : 'offline'));
       } catch {
-        // Durum okunamazsa önceki değeri koru; ana arayüz bundan etkilenmez
+        if (request === generation && activeId === readActiveSystemId()) setStatus(null);
+      } finally {
+        if (request === generation) clearTimeout(timeout);
       }
     };
 
@@ -57,7 +57,8 @@ export function useActiveSystemStatus(): SystemStatus | null {
     window.addEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, handleSystemChange);
 
     return () => {
-      cancelled = true;
+      generation++;
+      clearTimeout(timeout);
       clearInterval(interval);
       window.removeEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, handleSystemChange);
     };

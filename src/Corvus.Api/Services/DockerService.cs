@@ -5,6 +5,7 @@ namespace Corvus.Api.Services;
 
 public partial class DockerService : IDockerService
 {
+    private readonly Deployments.IDeploymentEngine? _deploymentEngine;
     private readonly IDockerHttpClient _client;
     private readonly IOciRegistryClient? _ociRegistryClient;
     private readonly ILogger<DockerService> _logger;
@@ -26,8 +27,10 @@ public partial class DockerService : IDockerService
         IDockerHttpClient client, 
         ILogger<DockerService> logger, 
         IOciRegistryClient? ociRegistryClient,
-        IServiceScopeFactory? scopeFactory = null)
+        IServiceScopeFactory? scopeFactory = null,
+        Deployments.IDeploymentEngine? deploymentEngine = null)
     {
+        _deploymentEngine = deploymentEngine;
         _client = client;
         _logger = logger;
         _ociRegistryClient = ociRegistryClient;

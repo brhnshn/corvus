@@ -1,0 +1,44 @@
+body {
+  font: 450 14px/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.012em;
+  -webkit-font-smoothing: antialiased;
+}
+.sidebar-top { padding: 19px 14px 12px; gap: 18px; border: 0; }
+.brand { font-size: 18px; letter-spacing: -.045em; font-weight: 680; }
+.brand img { width: 24px; height: 24px; }
+.cmd-trigger { background: var(--bg-card); border-radius: var(--radius-md); min-height: 34px; }
+.nav-section-title { font: 550 10.5px var(--font-mono); letter-spacing: .09em; color: var(--text-muted); }
+.nav-btn { font-size: 13px; font-weight: 480; letter-spacing: -.015em; }
+.nav-btn svg { width: 16px; height: 16px; }
+.nav-btn-left { gap: 11px; }
+.nav-btn.active { font-weight: 600; color: var(--text-primary); }
+.nav-active-pill { background: var(--bg-active); border-color: var(--border-hairline); box-shadow: none; }
+.header { height: 56px; background: var(--bg-canvas); padding-inline: 28px; }
+.header .btn { color: var(--text-secondary); background: transparent; border-color: transparent; }
+.header .btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.header-context { min-width: 0; }
+.kz-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.kz-subtitle { color: var(--text-muted); margin-top: 5px; font-size: 14px; }
+.kz-title, .page-body h1, .page-body .panel-heading h1 {
+  font-size: clamp(23px,2vw,28px); font-weight: 640; letter-spacing: -.04em;
+  line-height: 1.22; overflow-wrap: anywhere;
+}
+.card, .kpi-box, .cv-control-panel, .panel-layout :is(.panel-usage,.panel-checks,.panel-inventory,.panel-access) {
+  border-radius: var(--radius-lg); border: 1px solid var(--border-hairline);
+  background: var(--bg-card); box-shadow: var(--surface-shadow);
+}
+.card-head { padding: 15px 18px; flex-wrap: wrap; }
+.card-head-title { font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+.table th { font-size: 11px; font-weight: 550; letter-spacing: .025em; }
+.table td { font-variant-numeric: tabular-nums; }
+@media (max-width: 1023px) {
+  .shell .cv-dock { background: var(--bg-shell); }
+  .shell .cv-dock > button { font-weight: 500; }
+  .shell .page-body { padding: 18px 16px 12px; }
+  .kz-heading { gap: 12px; margin-bottom: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page-body > div { animation: kz-enter 180ms var(--ease-out-quart); }
+}
+@keyframes kz-enter { from { opacity: .55; transform: translateY(4px); } }

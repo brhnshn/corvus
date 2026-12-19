@@ -117,7 +117,7 @@ export const SystemsTableRow: React.FC<SystemsTableRowProps> = ({
             <UsageMeter
               value={<>%{cpuVal.toFixed(1)}</>}
               barPercent={cpuVal}
-              background={cpuVal > 85 ? 'var(--status-down)' : cpuVal > 65 ? 'var(--status-warn)' : 'var(--status-up)'}
+              background={cpuVal > 85 ? 'var(--status-down)' : cpuVal > 65 ? 'var(--status-warn)' : 'var(--action)'}
             />
           )}
         </td>
@@ -132,7 +132,7 @@ export const SystemsTableRow: React.FC<SystemsTableRowProps> = ({
             <UsageMeter
               value={<>%{ramPercent}</>}
               barPercent={ramPercent}
-              background={ramPercent > 85 ? 'var(--status-down)' : ramPercent > 65 ? 'var(--status-warn)' : 'var(--cloud-300)'}
+              background={ramPercent > 85 ? 'var(--status-down)' : ramPercent > 65 ? 'var(--status-warn)' : 'var(--chart-ram)'}
               detail={formatBytes(ramUsed, 0)}
             />
           )}

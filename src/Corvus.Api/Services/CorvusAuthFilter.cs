@@ -52,7 +52,8 @@ public class CorvusAuthFilter : IEndpointFilter
 
         // 1. Zero-Trust SSO / Reverse Proxy Header Kontrolü (Güvenilir IP & Doğrulama Kontrolü)
         // Güven, X-Forwarded-For ile değişebilen istemci IP'sine değil doğrudan bağlanan eşe (ters vekile) göre verilir
-        string? proxyUser = _auth.CheckProxyAuthHeader(httpContext.Request.Headers, Corvus.Api.Services.Auth.ForwardedHeadersTrust.GetPeerAddress(httpContext));
+        string? proxyUser = httpContext.Features.Get<Corvus.Api.Mcp.McpPrincipal>()?.Owner
+            ?? _auth.CheckProxyAuthHeader(httpContext.Request.Headers, Corvus.Api.Services.Auth.ForwardedHeadersTrust.GetPeerAddress(httpContext));
         if (!string.IsNullOrEmpty(proxyUser))
         {
             username = proxyUser;
@@ -85,7 +86,7 @@ public class CorvusAuthFilter : IEndpointFilter
                 }
             }
 
-            var (isValid, user) = _auth.ValidateSessionToken(token);
+            var (isValid, user) = await _auth.ValidateSessionTokenAsync(token);
             if (!isValid)
             {
                 return Results.Unauthorized();

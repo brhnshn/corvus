@@ -136,7 +136,7 @@ public static class DeploymentsEndpoints
                 return Results.Json(new DeploymentErrorResponse($"Dağıtım başlatılamadı: {ex.Message}"),
                     CorvusJsonSerializerContext.Default.DeploymentErrorResponse, statusCode: 500);
             }
-        }).AddEndpointFilter<CorvusAuthFilter>().RequireAdmin();
+        }).AddEndpointFilter<CorvusAuthFilter>().RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
 
         // 5. Sıfırdan Dağıtım Başlatma (Deploy from Scratch)
         group.MapPost("/scratch", async (
@@ -174,7 +174,7 @@ public static class DeploymentsEndpoints
                 return Results.Json(new DeploymentErrorResponse($"Sıfırdan dağıtım başlatılamadı: {ex.Message}"),
                     CorvusJsonSerializerContext.Default.DeploymentErrorResponse, statusCode: 500);
             }
-        }).RequireAdmin();
+        }).RequireAdmin().AddEndpointFilter<LocalDockerFilter>();
 
         // 6. Konteyner Bağlantı ve Sağlık Testi
         group.MapGet("/containers/test-connection/{id}", async (

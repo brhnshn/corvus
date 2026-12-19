@@ -32,10 +32,10 @@ export const HistoryBars: React.FC<HistoryBarsProps> = ({
       {bars.map((status, index) => {
         const bg =
           status === 'err'
-            ? 'bg-[#f87171] h-full'
+            ? 'bg-status-down h-full'
             : status === 'warn'
-            ? 'bg-[#fbbf24] h-3/4'
-            : 'bg-[#34d399] h-1/2 min-h-[6px]';
+            ? 'bg-status-warn h-3/4'
+            : 'bg-status-up h-1/2 min-h-[6px]';
 
         return (
           <i
@@ -46,7 +46,7 @@ export const HistoryBars: React.FC<HistoryBarsProps> = ({
       })}
 
       {latestLatencyMs !== undefined && (
-        <span className="font-mono text-[11px] text-[#9ba0b5] ml-2 shrink-0 whitespace-nowrap">
+        <span className="font-mono text-[11px] text-text-secondary ml-2 shrink-0 whitespace-nowrap">
           {latestLatencyMs} ms
         </span>
       )}

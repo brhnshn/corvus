@@ -117,7 +117,7 @@ export const ResourcesTelemetrySection: React.FC<ResourcesTelemetrySectionProps>
         <div className="p-4 surface border border-[var(--border-hairline)] rounded-2xl space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-purple-400" />
+              <HardDrive className="w-4 h-4 text-cloud-200" />
               <span className="text-xs font-bold text-[var(--text-primary)]">
                 {t('containers.liveMemoryUsage')}
               </span>

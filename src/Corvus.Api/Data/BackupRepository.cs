@@ -39,8 +39,8 @@ public class BackupRepository : IBackupRepository
             ORDER BY id DESC
             LIMIT @limit";
 
-        var rows = await conn.QueryAsync<BackupEvent>(sql, new { limit });
-        return rows.AsList();
+        var rows = await conn.QueryAsync<BackupEvent>(sql, new { limit = Math.Clamp(limit, 1, 100) });
+        return rows.BufferedList();
     }
 
     public async Task<BackupEvent?> GetLatestAsync()

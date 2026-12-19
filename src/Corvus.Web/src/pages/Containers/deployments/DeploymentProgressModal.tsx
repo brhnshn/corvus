@@ -65,7 +65,7 @@ export const DeploymentProgressModal: React.FC<DeploymentProgressModalProps> = (
       onClose={onClose}
       title={
         <div className="flex items-center gap-2">
-          <Rocket className="w-5 h-5 text-indigo-400" />
+          <Rocket className="w-5 h-5 text-cloud-200" />
           <span className="font-semibold text-zinc-100">
             {t('deployments.liveModalTitle', { name: containerName })}
           </span>

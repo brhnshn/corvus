@@ -41,13 +41,12 @@ public static partial class SystemsEndpoints
                 }
                 return Results.Json(list, CorvusJsonSerializerContext.Default.ListSystemDownsampledPoint);
             }
-            else if (r is "1h" or "24h" or "7d")
+            else if (r is "1h" or "24h")
             {
                 int hours = r switch
                 {
                     "1h" => 1,
-                    "24h" => 24,
-                    _ => 168 // 7d
+                    _ => 24
                 };
 
                 string since = DateTime.UtcNow.AddHours(-hours).ToString("o");
@@ -67,10 +66,10 @@ public static partial class SystemsEndpoints
                 }
                 return Results.Json(list, CorvusJsonSerializerContext.Default.ListSystemDownsampledPoint);
             }
-            else // 30d
+            else // 7d / 30d
             {
-                string since = DateTime.UtcNow.AddDays(-30).ToString("o");
-                var history1h = await metricRepo.Get1hHistoryAsync(id, since, limit: 720);
+                string since = DateTime.UtcNow.AddDays(r == "7d" ? -7 : -30).ToString("o");
+                var history1h = await metricRepo.GetHourlyRatesAsync(id, since);
 
                 var list = new List<SystemDownsampledPoint>(history1h.Count);
                 foreach (var h in history1h)

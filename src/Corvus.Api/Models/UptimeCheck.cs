@@ -1,5 +1,7 @@
 namespace Corvus.Api.Models;
 
+public record UptimeSummary(int TotalChecks, int UpChecks, List<UptimeCheck> Checks);
+
 public class UptimeCheck
 {
     public long Id { get; set; }

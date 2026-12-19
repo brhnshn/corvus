@@ -83,9 +83,17 @@ public class ThresholdEvaluatorService : BackgroundService
         CancellationToken ct)
     {
         // Hedef 'system' olan kuralların değerlendirilmesi
-        if (rule.TargetType != "system")
+        if (!rule.IsSupported())
         {
             return; // Konteyner kuralları ayrı stat toplama genişletmesiyle ele alınabilir
+        }
+
+        if (!DateTimeOffset.TryParse(metric.RecordedAt, out var captured) ||
+            (now - captured.UtcDateTime).TotalSeconds is < 0 or > 45)
+        {
+            if (!rule.IsFiring && rule.ViolationStartAt.HasValue)
+                await ruleRepo.UpdateRuleStateAsync(rule.Id, false, null, rule.LastTriggeredAt);
+            return;
         }
 
         double currentValue = 0;
@@ -117,10 +125,10 @@ public class ThresholdEvaluatorService : BackgroundService
 
         if (isViolating)
         {
-            DateTime violationStart = rule.ViolationStartAt ?? now;
+            DateTime violationStart = rule.ViolationStartAt ?? captured.UtcDateTime;
 
             // Eşik ihlali ne zamandır sürüyor?
-            double durationPassedSec = (now - violationStart).TotalSeconds;
+            double durationPassedSec = (captured.UtcDateTime - violationStart).TotalSeconds;
 
             if (durationPassedSec >= rule.DurationSeconds)
             {
@@ -155,10 +163,6 @@ public class ThresholdEvaluatorService : BackgroundService
 
                     await ruleRepo.UpdateRuleStateAsync(rule.Id, isFiring: true, violationStartAt: violationStart, lastTriggeredAt: now);
                 }
-                else if (!rule.IsFiring)
-                {
-                    await ruleRepo.UpdateRuleStateAsync(rule.Id, isFiring: true, violationStartAt: violationStart, lastTriggeredAt: rule.LastTriggeredAt);
-                }
             }
             else
             {
@@ -190,7 +194,7 @@ public class ThresholdEvaluatorService : BackgroundService
                     $"{rule.Name} ({rule.Metric.ToUpperInvariant()})", 
                     $"{{\"currentValue\":{currentValue:F1},\"resolved\":true}}");
 
-                await ruleRepo.UpdateRuleStateAsync(rule.Id, isFiring: false, violationStartAt: null, lastTriggeredAt: now);
+                await ruleRepo.UpdateRuleStateAsync(rule.Id, isFiring: false, violationStartAt: null, lastTriggeredAt: rule.LastTriggeredAt);
             }
             else if (rule.ViolationStartAt.HasValue)
             {

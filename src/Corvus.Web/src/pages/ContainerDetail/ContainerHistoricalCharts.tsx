@@ -53,7 +53,7 @@ export const ContainerHistoricalCharts: React.FC<ContainerHistoricalChartsProps>
   const currentMemBytes = latest?.memoryUsageBytes ?? 0;
 
   // Renk tanımları
-  const cpuColor = currentCpu >= 85 ? 'var(--status-down)' : currentCpu >= 60 ? 'var(--status-warn)' : '#818cf8';
+  const cpuColor = currentCpu >= 85 ? 'var(--status-down)' : currentCpu >= 60 ? 'var(--status-warn)' : 'var(--cloud-200)';
   const memColor = currentMemPercent >= 85 ? 'var(--status-down)' : currentMemPercent >= 60 ? 'var(--status-warn)' : 'var(--status-up)';
 
   return (
@@ -62,15 +62,15 @@ export const ContainerHistoricalCharts: React.FC<ContainerHistoricalChartsProps>
       <section className="surface rounded-[22px] p-4 sm:p-5 border border-white/10 flex flex-col gap-3 shadow-md">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-              <Cpu className="w-4 h-4 text-indigo-400" />
+            <span className="w-8 h-8 rounded-xl bg-cloud-200/10 border border-cloud-200/20 flex items-center justify-center">
+              <Cpu className="w-4 h-4 text-cloud-200" />
             </span>
             <div>
-              <h3 className="text-sm font-bold text-[#eceef6]">{t('containers.chartCpuTrendTitle')}</h3>
-              <p className="text-[11px] text-[#9ba0b5]">{t('containers.chartCpuTrendSubtitle')}</p>
+              <h3 className="text-sm font-bold text-text-primary">{t('containers.chartCpuTrendTitle')}</h3>
+              <p className="text-[11px] text-text-secondary">{t('containers.chartCpuTrendSubtitle')}</p>
             </div>
           </div>
-          <span className="font-mono font-semibold text-xs px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[#eceef6]">
+          <span className="font-mono font-semibold text-xs px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-text-primary">
             %{currentCpu.toFixed(1)}
           </span>
         </div>
@@ -96,15 +96,15 @@ export const ContainerHistoricalCharts: React.FC<ContainerHistoricalChartsProps>
               <HardDrive className="w-4 h-4 text-emerald-400" />
             </span>
             <div>
-              <h3 className="text-sm font-bold text-[#eceef6]">{t('containers.chartRamTrendTitle')}</h3>
-              <p className="text-[11px] text-[#9ba0b5]">
+              <h3 className="text-sm font-bold text-text-primary">{t('containers.chartRamTrendTitle')}</h3>
+              <p className="text-[11px] text-text-secondary">
                 {memoryLimitBytes > 0
                   ? t('containers.chartRamLimitSubtitle', { limit: formatBytes(memoryLimitBytes) })
                   : t('containers.chartRamUnlimitedSubtitle')}
               </p>
             </div>
           </div>
-          <span className="font-mono font-semibold text-xs px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[#eceef6]">
+          <span className="font-mono font-semibold text-xs px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-text-primary">
             {formatBytes(currentMemBytes)} (%{currentMemPercent.toFixed(1)})
           </span>
         </div>

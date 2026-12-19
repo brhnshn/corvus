@@ -54,8 +54,15 @@ public class ContainerImageRecreateRequest
     public bool PullLatest { get; set; } = true;
 }
 
+public sealed record ComposeInventoryDto(string SystemId, Corvus.Shared.ComposeProjectSummary[] Projects);
+
 public class ComposeFileDto
 {
+    public string[]? ComposeFiles { get; set; }
+
+    [JsonPropertyName("revision")]
+    public string? Revision { get; set; }
+
     [JsonPropertyName("projectName")]
     public string ProjectName { get; set; } = string.Empty;
 
@@ -86,6 +93,9 @@ public class ComposeFileDto
 
 public class SaveComposeFileRequest
 {
+    [JsonPropertyName("expectedRevision")]
+    public string? ExpectedRevision { get; set; }
+
     [JsonPropertyName("content")]
     public string Content { get; set; } = string.Empty;
 
@@ -130,6 +140,12 @@ public class DeployWebhookResult
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
+
+    [JsonPropertyName("outcomes")]
+    public Dictionary<string, string> Outcomes { get; set; } = new();
+
+    [JsonPropertyName("deploymentIds")]
+    public Dictionary<string, string> DeploymentIds { get; set; } = new();
 
     [JsonPropertyName("restartedContainers")]
     public List<string> RestartedContainers { get; set; } = [];

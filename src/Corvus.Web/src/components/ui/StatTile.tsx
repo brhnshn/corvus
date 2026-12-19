@@ -35,18 +35,18 @@ export const StatTile: React.FC<StatTileProps> = ({
         ${className}
       `}
     >
-      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#9ba0b5]">
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-text-secondary">
         <span className="truncate">{label}</span>
         {icon && (
-          <span className="w-8 h-8 rounded-[11px] border border-white/10 bg-white/[0.07] flex items-center justify-center text-[#eceef6] shrink-0 [&>svg]:w-4 [&>svg]:h-4">
+          <span className="w-8 h-8 rounded-[11px] border border-white/10 bg-white/[0.07] flex items-center justify-center text-text-primary shrink-0 [&>svg]:w-4 [&>svg]:h-4">
             {icon}
           </span>
         )}
       </div>
 
-      <div className="flex items-baseline gap-1.5 font-bold tracking-[-0.8px] text-[24px] sm:text-[26px] text-[#eceef6] leading-none">
+      <div className="flex items-baseline gap-1.5 font-bold tracking-[-0.8px] text-[24px] sm:text-[26px] text-text-primary leading-none">
         <span>{value}</span>
-        {unit && <span className="text-xs font-medium text-[#9ba0b5] tracking-normal">{unit}</span>}
+        {unit && <span className="text-xs font-medium text-text-secondary tracking-normal">{unit}</span>}
       </div>
 
       {progress !== undefined && (
@@ -55,7 +55,7 @@ export const StatTile: React.FC<StatTileProps> = ({
         </div>
       )}
 
-      {footer && <div className="text-[11px] font-mono text-[#9ba0b5] flex justify-between">{footer}</div>}
+      {footer && <div className="text-[11px] font-mono text-text-secondary flex justify-between">{footer}</div>}
     </div>
   );
 };

@@ -57,19 +57,20 @@ public static class AgentTunnelEndpoints
 
             tunnelManager.RegisterTunnel(systemId, webSocket);
 
-            string clientIp = context.Connection.RemoteIpAddress?.ToString() ?? system.IpAddress ?? "";
-            string nowUtc = DateTime.UtcNow.ToString("o");
-            await systemRepo.UpdateStatusAsync(systemId, "online", nowUtc);
-
-            logger.LogInformation("Agent tunnel açıldı: {SystemName} ({SystemId}) IP: {Ip}",
-                system.Name, systemId, clientIp);
-
             // Sıfır-tahsisli (zero-allocation) ArrayPool bellek tamponu
             byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
             MemoryStream? fragmentStream = null;
+            var assembly = new TelemetryAssembly();
 
             try
             {
+                string clientIp = context.Connection.RemoteIpAddress?.ToString() ?? system.IpAddress ?? "";
+                string nowUtc = DateTime.UtcNow.ToString("o");
+                await systemRepo.UpdateStatusAsync(systemId, "online", nowUtc);
+
+                logger.LogInformation("Agent tunnel açıldı: {SystemName} ({SystemId}) IP: {Ip}",
+                    system.Name, systemId, clientIp);
+
                 while (webSocket.State == WebSocketState.Open && !context.RequestAborted.IsCancellationRequested)
                 {
                     using var receiveCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -89,7 +90,7 @@ public static class AgentTunnelEndpoints
                             if (result.Count > 0)
                             {
                                 // String nesnesi üretmeden doğrudan ReadOnlySpan<byte> üzerinden sıfır tahsisle ayrıştır
-                                ProcessTextMessage(buffer.AsSpan(0, result.Count), systemId, ringBuffer, scopeFactory, tunnelManager, logger);
+                                await ProcessTextMessageAsync(buffer.AsMemory(0, result.Count), systemId, ringBuffer, scopeFactory, tunnelManager, logger, assembly, webSocket);
                             }
                             continue;
                         }
@@ -111,7 +112,7 @@ public static class AgentTunnelEndpoints
                         {
                             if (fragmentStream.TryGetBuffer(out var seg) && seg.Count > 0)
                             {
-                                ProcessTextMessage(seg.AsSpan(), systemId, ringBuffer, scopeFactory, tunnelManager, logger);
+                                await ProcessTextMessageAsync(seg.AsMemory(), systemId, ringBuffer, scopeFactory, tunnelManager, logger, assembly, webSocket);
                             }
                             fragmentStream.SetLength(0);
                         }
@@ -155,21 +156,24 @@ public static class AgentTunnelEndpoints
         try
         {
             await systemRepo.UpdateStatusAsync(systemId, "degraded", DateTime.UtcNow.ToString("o"));
+            if (tunnelManager.IsConnected(systemId))
+                await systemRepo.UpdateStatusAsync(systemId, "online", DateTime.UtcNow.ToString("o"));
         }
         catch { }
     }
 
-    private static void ProcessTextMessage(
-        ReadOnlySpan<byte> utf8Json,
+    private static async Task ProcessTextMessageAsync(
+        ReadOnlyMemory<byte> utf8Json,
         string systemId,
         ITelemetryRingBuffer ringBuffer,
         IServiceScopeFactory scopeFactory,
         ISystemTunnelManager tunnelManager,
-        ILogger logger)
+        ILogger logger, TelemetryAssembly assembly, WebSocket socket)
     {
         try
         {
-            var msg = JsonSerializer.Deserialize(utf8Json, CorvusJsonSerializerContext.Default.AgentTunnelMessage);
+            if (tunnelManager.GetActiveSocket(systemId) != socket) return;
+            var msg = assembly.Read(utf8Json);
             if (msg == null) return;
 
             if (msg.Type == "telemetry" && msg.Telemetry != null)
@@ -192,34 +196,31 @@ public static class AgentTunnelEndpoints
                     loadAvg15m: tel.LoadAvg15m
                 );
 
+                if (tel.Containers != null)
+                    foreach (var container in tel.Containers) container.SystemId = systemId;
                 ringBuffer.Push(systemId, in point, tel.Containers);
 
-                // Uç sistem durumunu canlı güncelle (Scoped repository yeni scope içinde çözümlenir)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        using var scope = scopeFactory.CreateScope();
-                        var scopedRepo = scope.ServiceProvider.GetRequiredService<ISystemRepository>();
-                        string nowIso = DateTime.UtcNow.ToString("o");
-                        await scopedRepo.UpdateStatusAsync(systemId, "online", nowIso);
-
-                        if (tel.Containers != null && tel.Containers.Count > 0)
-                        {
-                            await scopedRepo.UpsertContainersCacheAsync(systemId, tel.Containers);
-                        }
-                    }
-                    catch { }
-                });
+                // Await each frame before consuming the next one to preserve order and bound memory.
+                using var scope = scopeFactory.CreateScope();
+                var repo = scope.ServiceProvider.GetRequiredService<ISystemRepository>();
+                await repo.UpdateStatusAsync(systemId, "online", DateTime.UtcNow.ToString("o"));
+                if (tel.Containers != null)
+                    await repo.UpsertContainersCacheAsync(systemId, tel.Containers);
+            }
+            else if (msg.Type == "terminal" && msg.Terminal is { } frame)
+            {
+                var connection = tunnelManager.GetConnection(systemId);
+                if (connection != null && connection.Socket == socket)
+                    connection.Terminal?.Receive(frame);
             }
             else if (msg.Type == "docker_res" && !string.IsNullOrWhiteSpace(msg.CorrelationId) && msg.DockerRes != null)
             {
-                tunnelManager.HandleRpcResponse(msg.CorrelationId, msg.DockerRes);
+                tunnelManager.HandleRpcResponse(systemId, socket, msg.CorrelationId, msg.DockerRes);
             }
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Agent mesajı ayrıştırılamadı.");
+            logger.LogWarning(ex, "Agent mesajı işlenemedi.");
         }
     }
 }

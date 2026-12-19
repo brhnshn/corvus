@@ -1,3 +1,6 @@
+import { DEFAULT_SYSTEM_ID } from "../../hooks/activeSystemStore";
+import { useActiveSystem } from "../../hooks/useActiveSystem";
+import { useAccess } from '../../hooks/useCapabilities';
 import React from 'react';
 import type { DockerContainer } from '../../api/client';
 import { Rocket } from 'lucide-react';
@@ -18,17 +21,22 @@ import type { useContainersPageState } from './useContainersPageState';
 
 export interface ContainersModalsProps {
   effectiveIsAdmin: boolean;
+  canOpenProject: (name: string) => boolean;
   handleInspect: (c: DockerContainer, defaultTab?: string) => void;
   pageState: ReturnType<typeof useContainersPageState>;
 }
 
 export const ContainersModals: React.FC<ContainersModalsProps> = ({
   effectiveIsAdmin,
+  canOpenProject,
   handleInspect,
   pageState,
 }) => {
   const { t } = useI18n();
+  const { allows } = useAccess();
+  const terminal = effectiveIsAdmin && allows('docker.terminal');
   const toast = useToast();
+  const { systemId, systemName } = useActiveSystem();
 
   const {
     statsMap,
@@ -82,10 +90,11 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
         onAction={handleAction}
         onInspect={handleInspect}
         onOpenLogs={(id, name) => setSelectedLogsContainer({ id, name })}
-        onOpenTerminal={(id, name) => setSelectedTerminalContainer({ id, name })}
-        onEditTags={(c) => setEditingTagsContainer(c)}
-        onDeploy={(c) => handleTriggerDeploy(c)}
-        onOpenWebhookWizard={(c) => setWebhookWizardContainer(c)}
+        onOpenTerminal={terminal && sheetContainer?.State === 'running' &&
+          (systemId === DEFAULT_SYSTEM_ID || /^[a-f0-9]{64}$/.test(sheetContainer.Id)) ? (id, name) => setSelectedTerminalContainer({ id, name }) : undefined}
+        onEditTags={effectiveIsAdmin && systemId === DEFAULT_SYSTEM_ID ? (c) => setEditingTagsContainer(c) : undefined}
+        onDeploy={systemId === DEFAULT_SYSTEM_ID ? handleTriggerDeploy : undefined}
+        onOpenWebhookWizard={systemId === DEFAULT_SYSTEM_ID ? setWebhookWizardContainer : undefined}
         onDelete={(c) => {
           setDeleteForce(false);
           setDeleteVolumes(false);
@@ -144,7 +153,7 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       </ConfirmModal>
 
       {/* Konteyner Detay & Canlı Yapılandırma Modalı */}
-      {selectedInspectContainer && (
+      {selectedInspectContainer && systemId === DEFAULT_SYSTEM_ID && (
         <ContainerDetailModal
           containerId={selectedInspectContainer.Id}
           containerSummary={selectedInspectContainer}
@@ -152,7 +161,7 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
           isOpen={!!selectedInspectContainer}
           isAdmin={effectiveIsAdmin}
           onClose={() => setSelectedInspectContainer(null)}
-          onOpenTerminal={(id, name) => setSelectedTerminalContainer({ id, name })}
+          onOpenTerminal={(id, name) => { if (terminal) setSelectedTerminalContainer({ id, name }); }}
           onOpenLogs={(id, name) => setSelectedLogsContainer({ id, name })}
           onTriggerDeploy={(c) => handleTriggerDeploy(c)}
           onContainerActionSuccess={() => loadContainers()}
@@ -160,7 +169,7 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       )}
 
       {/* Canlı Dağıtım (Deployment) Modalı */}
-      {activeDeployment && (
+      {effectiveIsAdmin && systemId === DEFAULT_SYSTEM_ID && activeDeployment && (
         <DeploymentProgressModal
           isOpen={isDeployModalOpen}
           deploymentId={activeDeployment.deploymentId}
@@ -180,12 +189,12 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       )}
 
       {/* Arka Planda Yürüyen Dağıtım İçin Yüzen Mini Durum Rozeti */}
-      {activeDeployment && !isDeployModalOpen && (
+      {effectiveIsAdmin && systemId === DEFAULT_SYSTEM_ID && activeDeployment && !isDeployModalOpen && (
         <div className="fixed bottom-5 right-5 z-40 animate-in fade-in slide-in-from-bottom-3 duration-200">
           <button
             type="button"
             onClick={() => setIsDeployModalOpen(true)}
-            className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-full bg-indigo-600/90 hover:bg-indigo-600 text-white shadow-xl shadow-indigo-500/25 border border-indigo-400/40 text-xs font-medium cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98]"
+            className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-full btn btn-cloud text-xs font-medium cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98]"
           >
             <span className="relative flex h-2.5 w-2.5">
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
@@ -214,6 +223,7 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       {/* Canlı Log Modalı */}
       {selectedLogsContainer && (
         <ContainerLogsModal
+          key={selectedLogsContainer.id}
           containerId={selectedLogsContainer.id}
           containerName={selectedLogsContainer.name}
           onClose={() => setSelectedLogsContainer(null)}
@@ -221,7 +231,7 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       )}
 
       {/* Canlı Web Terminal (Exec) Modalı */}
-      {selectedTerminalContainer && (
+      {terminal && selectedTerminalContainer && (
         <ContainerTerminalModal
           containerId={selectedTerminalContainer.id}
           containerName={selectedTerminalContainer.name}
@@ -230,15 +240,16 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       )}
 
       {/* Docker Sistem ve Disk Temizliği Modalı */}
-      {showPruneModal && (
+      {showPruneModal && effectiveIsAdmin && systemId === DEFAULT_SYSTEM_ID && (
         <SystemPruneModal
+          target={systemName + " (" + systemId + ")"}
           onClose={() => setShowPruneModal(false)}
           onSuccess={() => loadContainers()}
         />
       )}
 
       {/* Konteyner Etiketleri Düzenleme Modalı */}
-      {editingTagsContainer && (
+      {effectiveIsAdmin && systemId === DEFAULT_SYSTEM_ID && editingTagsContainer && (
         <ContainerTagsModal
           container={editingTagsContainer}
           onClose={() => setEditingTagsContainer(null)}
@@ -262,9 +273,12 @@ export const ContainersModals: React.FC<ContainersModalsProps> = ({
       )}
 
       {/* Compose Stack YAML Konfigürasyon Modalı */}
-      {composeConfigProject && (
+      {effectiveIsAdmin && composeConfigProject?.target === systemId && composeConfigProject && canOpenProject(composeConfigProject.project) && (
         <ComposeConfigModal
-          projectName={composeConfigProject}
+          key={systemId + '/' + composeConfigProject.project}
+          projectName={composeConfigProject.project}
+          systemId={systemId}
+          systemName={systemName}
           isOpen={!!composeConfigProject}
           isAdmin={effectiveIsAdmin}
           onClose={() => setComposeConfigProject(null)}

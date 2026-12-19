@@ -1,3 +1,4 @@
+using Corvus.Shared;
 using Corvus.Api.Models;
 using Corvus.Api.Services.Docker;
 
@@ -22,6 +23,27 @@ public class DockerHttpClient : IDockerHttpClient, IDisposable
         _execClient = new DockerExecClient(_transport, logger);
     }
 
+    public Task<int> ChangeAssetAsync(DockerAssetCommand command, CancellationToken ct) =>
+        command.RunAsync(_transport.HttpClient, ct);
+
+    public async Task<DockerAsset[]> ListAssetsAsync(string kind, CancellationToken ct)
+    {
+        var path = DockerAssets.PathFor(kind) ?? throw new ArgumentException(nameof(kind));
+        using var response = await _transport.HttpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        await response.Content.LoadIntoBufferAsync(DockerAssets.MaxBytes, ct);
+        return DockerAssets.Read(kind, await response.Content.ReadAsByteArrayAsync(ct));
+    }
+
+    public async Task<bool> CanListContainersAsync(CancellationToken ct)
+    {
+        using var response = await _transport.HttpClient.GetAsync(HostTools.InventoryProbe,
+            HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) return false;
+        await response.Content.LoadIntoBufferAsync(1024 * 1024, ct);
+        return HostTools.IsInventory(await response.Content.ReadAsByteArrayAsync(ct));
+    }
+
     public Task<bool> PingAsync(CancellationToken cancellationToken = default) =>
         _systemClient.PingAsync(cancellationToken);
 
@@ -36,6 +58,9 @@ public class DockerHttpClient : IDockerHttpClient, IDisposable
 
     public Task<DockerContainerInspectInfo?> InspectContainerAsync(string containerId, CancellationToken cancellationToken = default) =>
         _containerClient.InspectContainerAsync(containerId, cancellationToken);
+
+    public Task<DockerContainerInspectInfo?> InspectForRecoveryAsync(string id, CancellationToken ct) =>
+        _containerClient.InspectForRecoveryAsync(id, ct);
 
     public Task<DockerActionResult> RestartContainerAsync(string containerId, CancellationToken cancellationToken = default) =>
         _containerClient.RestartContainerAsync(containerId, cancellationToken);
@@ -63,6 +88,14 @@ public class DockerHttpClient : IDockerHttpClient, IDisposable
 
     public Task<DockerContainersPruneResponse?> PruneContainersAsync(CancellationToken cancellationToken = default) =>
         _containerClient.PruneContainersAsync(cancellationToken);
+
+    public async Task FollowLogsAsync(string id, int tail, Func<Task> ready, Func<string, Task> emit, CancellationToken ct)
+    {
+        var inspect = await InspectContainerAsync(id, ct);
+        if (string.IsNullOrWhiteSpace(inspect?.Id) || inspect.Config?.Tty is not { } tty)
+            throw new InvalidDataException("Docker TTY mode unavailable.");
+        await DockerLogFollower.FollowAsync(_transport.HttpClient, inspect.Id, tty.GetBoolean(), tail, ready, emit, ct);
+    }
 
     public Task<List<string>> GetContainerLogsAsync(string containerId, int tail = 100, CancellationToken cancellationToken = default) =>
         _containerClient.GetContainerLogsAsync(containerId, tail, cancellationToken);

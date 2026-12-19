@@ -13,6 +13,30 @@ public interface IDockerHttpTransport : IDisposable
 /// <summary>DOCKER_HOST / DOCKER_SOCKET değerinin ayrıştırılmış hali (unix soket yolu veya düz TCP uç noktası).</summary>
 public sealed record DockerEndpoint(string? UnixSocketPath, string? TcpHost, int TcpPort)
 {
+    // Dockerfile supplies a default DOCKER_SOCKET, so an explicit DOCKER_HOST wins.
+    internal static string? ConfiguredValue(IConfiguration? configuration)
+    {
+        var host = Environment.GetEnvironmentVariable("DOCKER_HOST");
+        if (!string.IsNullOrWhiteSpace(host)) return host.Trim();
+        var socket = Environment.GetEnvironmentVariable("DOCKER_SOCKET");
+        if (!string.IsNullOrWhiteSpace(socket)) return socket.Trim();
+        var configured = configuration?["Docker:SocketPath"];
+        return string.IsNullOrWhiteSpace(configured) ? null : configured.Trim();
+    }
+
+    internal const string PipePrefix = "npipe:////./pipe/";
+    internal string? PipeName { get; init; }
+
+    internal static DockerEndpoint? Resolve(string? value)
+    {
+        var endpoint = Parse(value);
+        if (OperatingSystem.IsWindows() && endpoint?.UnixSocketPath != null)
+            throw new NotSupportedException("Windows Docker için yerel npipe:// veya tcp:// gerekli.");
+        if (!OperatingSystem.IsWindows() && endpoint?.PipeName != null)
+            throw new NotSupportedException("Docker named pipe yalnızca Windows üzerinde desteklenir.");
+        return endpoint;
+    }
+
     public bool IsTcp => TcpHost is not null;
 
     /// <summary>
@@ -28,13 +52,17 @@ public sealed record DockerEndpoint(string? UnixSocketPath, string? TcpHost, int
         if (v.StartsWith("unix://", StringComparison.OrdinalIgnoreCase))
         {
             var path = v["unix://".Length..];
-            return string.IsNullOrWhiteSpace(path) ? null : new DockerEndpoint(path, null, 0);
+            if (path.Length == 0)
+                throw new NotSupportedException("Docker Unix soket yolu boş olamaz.");
+            return new DockerEndpoint(path, null, 0);
         }
 
         if (v.StartsWith("npipe://", StringComparison.OrdinalIgnoreCase))
         {
-            // Windows named pipe adayları zaten otomatik denenir.
-            return null;
+            var name = v.StartsWith(PipePrefix, StringComparison.OrdinalIgnoreCase) ? v[PipePrefix.Length..] : "";
+            if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
+                throw new NotSupportedException("Geçersiz yerel Docker named pipe adresi.");
+            return new DockerEndpoint(null, null, 0) { PipeName = name };
         }
 
         if (v.StartsWith("tcp://", StringComparison.OrdinalIgnoreCase))
@@ -68,13 +96,11 @@ public class DockerHttpTransport : IDockerHttpTransport
     public DockerHttpTransport(IConfiguration configuration, ILogger? logger = null)
     {
         _logger = logger;
-        // DOCKER_HOST, DOCKER_SOCKET'ten önceliklidir (Dockerfile DOCKER_SOCKET'i varsayılan olarak tanımlar).
-        _dockerHostEnv = Environment.GetEnvironmentVariable("DOCKER_HOST")
-                         ?? Environment.GetEnvironmentVariable("DOCKER_SOCKET")
-                         ?? configuration["Docker:SocketPath"];
+        _dockerHostEnv = DockerEndpoint.ConfiguredValue(configuration);
 
         var handler = new SocketsHttpHandler
         {
+            AllowAutoRedirect = false,
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
             ConnectCallback = async (context, cancellationToken) => await CreateRawDockerStreamAsync(cancellationToken)
         };
@@ -91,7 +117,7 @@ public class DockerHttpTransport : IDockerHttpTransport
         DockerEndpoint? endpoint;
         try
         {
-            endpoint = DockerEndpoint.Parse(_dockerHostEnv);
+            endpoint = DockerEndpoint.Resolve(_dockerHostEnv);
         }
         catch (NotSupportedException ex)
         {
@@ -116,25 +142,20 @@ public class DockerHttpTransport : IDockerHttpTransport
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            string[] candidatePipes = ["dockerDesktopLinuxEngine", "docker_engine"];
+            string[] candidatePipes = endpoint?.PipeName is { } selected
+                ? [selected] : ["dockerDesktopLinuxEngine", "docker_engine"];
             foreach (var pipeName in candidatePipes)
             {
+                var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
                 try
                 {
-                    var pipe = new NamedPipeClientStream(
-                        serverName: ".",
-                        pipeName: pipeName,
-                        direction: PipeDirection.InOut,
-                        options: PipeOptions.Asynchronous);
-
-                    using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, connectCts.Token);
-                    await pipe.ConnectAsync(linkedCts.Token);
+                    await pipe.ConnectAsync(3000, cancellationToken);
                     return pipe;
                 }
                 catch
                 {
-                    // sonraki pipe adayını dene
+                    pipe.Dispose();
+                    if (endpoint != null || cancellationToken.IsCancellationRequested) throw;
                 }
             }
 

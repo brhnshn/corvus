@@ -113,7 +113,7 @@ jobs:
       onClose={onClose}
       title={
         <div className="flex items-center gap-2">
-          <GitBranch className="w-5 h-5 text-indigo-400" />
+          <GitBranch className="w-5 h-5 text-cloud-200" />
           <span className="font-semibold text-zinc-100">
             {t('deployments.webhookWizardTitle')}
           </span>
@@ -230,7 +230,7 @@ jobs:
             </Button>
           </div>
 
-          <pre className="p-3 rounded bg-[#090b10] border border-white/[0.06] text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-[180px] custom-scrollbar">
+          <pre className="p-3 rounded bg-bg-canvas border border-white/[0.06] text-zinc-300 font-mono text-[11px] overflow-x-auto max-h-[180px] custom-scrollbar">
             {yamlTemplate}
           </pre>
         </div>

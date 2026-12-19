@@ -38,6 +38,7 @@ export const SystemdUnitsToolbar: React.FC<SystemdUnitsToolbarProps> = ({
   onRefresh
 }) => {
   const { t } = useI18n();
+  const missingTarget = activeSystemId !== 'local' && !systems.some(s => s.id === activeSystemId);
 
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--bg-card)] border border-[var(--border-hairline)] rounded-lg p-3">
@@ -52,14 +53,15 @@ export const SystemdUnitsToolbar: React.FC<SystemdUnitsToolbarProps> = ({
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--cloud-300)]"
           />
         </div>
-        {systems.length > 0 && (
+        {(systems.length > 0 || missingTarget) && (
           <select
             value={activeSystemId}
             onChange={(e) => onSystemChange(e.target.value)}
             aria-label={t('services.systemdTitle')}
-            className="text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded px-2.5 py-1.5 text-[var(--text-primary)] focus:outline-none focus:border-[var(--cloud-300)]"
+            className="max-w-[50%] text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded px-2.5 py-1.5 text-[var(--text-primary)] focus:outline-none focus:border-[var(--cloud-300)]"
           >
             <option value="local">{t('services.systemdLocalHost')}</option>
+            {missingTarget && <option value={activeSystemId} disabled>{activeSystemId}</option>}
             {systems.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} ({s.ipAddress || s.hostname || s.id.substring(0, 8)})

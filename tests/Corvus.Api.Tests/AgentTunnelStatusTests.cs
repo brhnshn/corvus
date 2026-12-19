@@ -44,13 +44,38 @@ public class AgentTunnelStatusTests : IDisposable
         public override void Dispose() { }
         public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) =>
             Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Close, true));
-        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+        public TaskCompletionSource<string> Sent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+        {
+            using var message = System.Text.Json.JsonDocument.Parse(buffer.AsMemory());
+            Sent.TrySetResult(message.RootElement.GetProperty("correlationId").GetString()!);
+            return Task.CompletedTask;
+        }
     }
 
     private async Task CreateOnlineSystemAsync(string id)
     {
         string now = DateTime.UtcNow.ToString("o");
         await _repo.CreateAsync(new SystemEntity { Id = id, Name = id, Status = "online", CreatedAt = now, UpdatedAt = now, LastSeenAt = now });
+    }
+
+    [Fact]
+    public async Task RpcReplyMustMatchTargetAndOriginatingConnection()
+    {
+        var manager = new SystemTunnelManager(NullLogger<SystemTunnelManager>.Instance);
+        using var nodeA = new OpenWebSocket();
+        using var nodeB = new OpenWebSocket();
+        using var replaced = new OpenWebSocket();
+        manager.RegisterTunnel("a", replaced);
+        manager.RegisterTunnel("a", nodeA);
+        manager.RegisterTunnel("b", nodeB);
+        var pending = manager.SendDockerRequestAsync("a", new("systemd.capabilities"), TimeSpan.FromSeconds(3));
+        var id = await nodeA.Sent.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        manager.HandleRpcResponse("b", nodeB, id, new(true, "wrong node"));
+        manager.HandleRpcResponse("a", replaced, id, new(true, "old connection"));
+        Assert.False(pending.IsCompleted);
+        manager.HandleRpcResponse("a", nodeA, id, new(true, "selected"));
+        Assert.Equal("selected", (await pending).Message);
     }
 
     [Fact]

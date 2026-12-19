@@ -28,11 +28,11 @@ public static class ForwardedHeadersTrust
     // Seçenekleri yapılandırır ve ayrıştırılamayan girdileri döner (başlangıçta uyarı olarak loglanır)
     public static IReadOnlyList<string> Apply(ForwardedHeadersOptions options, string? configuredValue)
     {
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
 
         // Loopback her zaman güvenilir. İki liste de boş kalırsa ASP.NET Core her eşe güvenir; bu yüzden asla boş bırakılmaz.
-        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
+        options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
         options.KnownProxies.Add(IPAddress.IPv6Loopback);
 
         IEnumerable<string> entries = string.IsNullOrWhiteSpace(configuredValue)
@@ -44,7 +44,7 @@ public static class ForwardedHeadersTrust
         {
             if (TryParseNetwork(entry, out var network))
             {
-                options.KnownNetworks.Add(network);
+                options.KnownIPNetworks.Add(network);
             }
             else if (IPAddress.TryParse(entry, out var address))
             {
@@ -66,9 +66,9 @@ public static class ForwardedHeadersTrust
             : context.Connection.RemoteIpAddress;
     }
 
-    private static bool TryParseNetwork(string entry, out Microsoft.AspNetCore.HttpOverrides.IPNetwork network)
+    private static bool TryParseNetwork(string entry, out System.Net.IPNetwork network)
     {
-        network = null!;
+        network = default;
         int slash = entry.IndexOf('/');
         if (slash <= 0 || slash == entry.Length - 1)
         {
@@ -87,7 +87,11 @@ public static class ForwardedHeadersTrust
             return false;
         }
 
-        network = new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength);
+        // Existing configurations may specify a host address with a CIDR suffix.
+        var bytes = prefix.GetAddressBytes();
+        for (int bit = prefixLength; bit < maxLength; bit++)
+            bytes[bit / 8] &= (byte)~(1 << (7 - bit % 8));
+        network = new System.Net.IPNetwork(new IPAddress(bytes), prefixLength);
         return true;
     }
 }

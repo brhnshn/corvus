@@ -25,9 +25,9 @@ export const ContainerRowResources: React.FC<ContainerRowResourcesProps> = ({
       {isRunning && stats ? (
         <>
           <div>
-            <div className="flex justify-between text-[11px] text-[#9ba0b5] mb-1 font-mono">
-              <span>CPU: <b className="text-[#eceef6]">{cpuPercent}%</b></span>
-              <span>RAM: <b className="text-[#eceef6]">{formatBytes(ramBytes)}</b></span>
+            <div className="flex justify-between text-[11px] text-text-secondary mb-1 font-mono">
+              <span>CPU: <b className="text-text-primary">{cpuPercent}%</b></span>
+              <span>RAM: <b className="text-text-primary">{formatBytes(ramBytes)}</b></span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <ProgressBar value={cpuPercent} metricType="cpu" height={5} />
@@ -36,12 +36,12 @@ export const ContainerRowResources: React.FC<ContainerRowResourcesProps> = ({
           </div>
 
           {(stats.networkRxBytes > 0 || stats.networkTxBytes > 0) && (
-            <div className="flex items-center gap-2 font-mono text-[10px] text-[#9ba0b5] pt-0.5">
+            <div className="flex items-center gap-2 font-mono text-[10px] text-text-secondary pt-0.5">
               <span className="flex items-center gap-0.5 text-emerald-400">
                 <ArrowDownRight className="w-3 h-3" />
                 {formatBytes(stats.networkRxBytes)}
               </span>
-              <span className="flex items-center gap-0.5 text-indigo-300">
+              <span className="flex items-center gap-0.5 text-cloud-200">
                 <ArrowUpRight className="w-3 h-3" />
                 {formatBytes(stats.networkTxBytes)}
               </span>

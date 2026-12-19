@@ -11,6 +11,11 @@ export const VALID_PAGES: PageId[] = [
   'uptime', 
   'activity', 
   'settings', 
+  'terminal',
+  'system',
+  'backups',
+  'automation',
+  'files',
   'profile'
 ];
 

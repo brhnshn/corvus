@@ -1,3 +1,4 @@
+import { navigateTabs } from './tabNavigation';
 import React from 'react';
 
 export interface TabItem {
@@ -28,14 +29,15 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
   title,
 }) => {
   return (
-    <div className={`tabs ${className}`} title={title} role="tablist">
-      {tabs.map((tab) => {
+    <div className={`tabs ${className}`} title={title} aria-label={title} role="tablist" onKeyDown={navigateTabs}>
+      {tabs.map((tab, index) => {
         const isActive = tab.id === activeTab;
         return (
           <button
             key={tab.id}
             type="button"
             role="tab"
+            tabIndex={isActive || (index === 0 && !tabs.some(t => t.id === activeTab)) ? 0 : -1}
             aria-selected={isActive}
             onClick={() => onChange(tab.id)}
             className={`tab ${isActive ? 'active' : ''} ${

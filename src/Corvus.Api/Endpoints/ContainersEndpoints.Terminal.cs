@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Corvus.Api.Services;
+using Corvus.Api.Services.Systems;
 
 namespace Corvus.Api.Endpoints;
 
@@ -15,6 +16,7 @@ public static partial class ContainersEndpoints
             string id, 
             HttpContext context, 
             IDockerService docker, 
+            ISystemTunnelManager tunnels, IAuthService auth, IActivityLogService? activity,
             ILoggerFactory loggerFactory) =>
         {
             var logger = loggerFactory.CreateLogger("ContainerTerminal");
@@ -45,6 +47,11 @@ public static partial class ContainersEndpoints
 
             string rawShell = context.Request.Query["shell"].ToString().Trim();
             
+            var target = ComposeEndpoints.Target(context.Request);
+            if (target == null) return Results.BadRequest();
+            if (target != "local-host")
+                return await RemoteTerminalAsync(target, id, rawShell, context, auth, tunnels, activity);
+
             // Güvenli kabuk aday listesi ve akıllı fallback zinciri (/bin/sh -> sh -> /bin/bash -> /bin/ash)
             // POSIX /bin/sh istisnasız tüm Linux imajlarında (Alpine, Debian, Ubuntu, Distroless vb.) bulunur.
             var defaultShells = new[] { "/bin/sh", "sh", "/bin/bash", "/bin/ash" };
@@ -125,13 +132,14 @@ public static partial class ContainersEndpoints
                 var dockerToWsTask = PumpDockerToWsAsync(dockerStream, webSocket, linkedCts, ct);
                 var wsToDockerTask = PumpWsToDockerAsync(dockerStream, webSocket, activeExecId, docker, linkedCts, ct);
 
-                await Task.WhenAny(dockerToWsTask, wsToDockerTask);
+                await Task.WhenAll(dockerToWsTask, wsToDockerTask);
 
                 try
                 {
                     if (webSocket.State == WebSocketState.Open || webSocket.State == WebSocketState.CloseReceived)
                     {
-                        await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Session ended", CancellationToken.None);
+                        using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Session ended", closeTimeout.Token);
                     }
                 }
                 catch { }
@@ -180,43 +188,15 @@ public static partial class ContainersEndpoints
         CancellationToken ct)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(4096);
+        using var input = new TerminalInput();
         try
         {
             while (!ct.IsCancellationRequested && webSocket.State == WebSocketState.Open)
             {
                 var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
-                if (result.MessageType == WebSocketMessageType.Close)
-                {
-                    break;
-                }
-
-                if (result.Count > 0)
-                {
-                    // Terminal resize kontrolü: {"type":"resize","cols":80,"rows":24}
-                    if (result.MessageType == WebSocketMessageType.Text && 
-                        buffer[0] == (byte)'{' && 
-                        Encoding.UTF8.GetString(buffer, 0, result.Count).Contains("\"resize\""))
-                    {
-                        try
-                        {
-                            var jsonStr = Encoding.UTF8.GetString(buffer, 0, result.Count);
-                            using var doc = JsonDocument.Parse(jsonStr);
-                            if (doc.RootElement.TryGetProperty("cols", out var colsProp) &&
-                                doc.RootElement.TryGetProperty("rows", out var rowsProp))
-                            {
-                                int cols = colsProp.GetInt32();
-                                int rows = rowsProp.GetInt32();
-                                _ = docker.ResizeExecAsync(activeExecId, cols, rows, ct);
-                            }
-                        }
-                        catch { }
-                    }
-                    else
-                    {
-                        await dockerStream.WriteAsync(buffer.AsMemory(0, result.Count), ct);
-                        await dockerStream.FlushAsync(ct);
-                    }
-                }
+                if (result.MessageType == WebSocketMessageType.Close) break;
+                await input.PushAsync(buffer.AsMemory(0, result.Count), result.MessageType, result.EndOfMessage,
+                    dockerStream, (cols, rows) => docker.ResizeExecAsync(activeExecId, cols, rows, ct), ct);
             }
         }
         catch (OperationCanceledException) { }

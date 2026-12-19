@@ -29,15 +29,7 @@ public partial class AuthService
         }
         else
         {
-            int userCount = await _userRepo.GetCountAsync();
-            if (userCount == 0 && string.Equals(username, _defaultUser, StringComparison.OrdinalIgnoreCase))
-            {
-                role = "admin";
-            }
-            else
-            {
-                role = "viewer";
-            }
+            role = "viewer";
         }
         RoleCache[username] = new RoleCacheItem(role, now);
         return role;
@@ -68,40 +60,12 @@ public partial class AuthService
             return updated ? (true, null) : (false, "Şifre güncellenemedi.");
         }
 
-        // Fallback default admin kontrolü (eğer henüz users tablosunda kullanıcı yoksa)
-        if (string.Equals(username, _defaultUser, StringComparison.OrdinalIgnoreCase))
-        {
-            if (!VerifyDefaultPassword(currentPassword))
-            {
-                return (false, "Mevcut şifre hatalı.");
-            }
-
-            var newUser = new User
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Username = _defaultUser,
-                PasswordHash = PasswordHasher.Hash(newPassword),
-                Role = "admin",
-                CreatedAt = DateTime.UtcNow.ToString("o")
-            };
-            await _userRepo.CreateAsync(newUser);
-            return (true, null);
-        }
-
         return (false, "Kullanıcı bulunamadı.");
     }
 
     public async Task<List<UserDto>> GetAllUsersAsync()
     {
         var users = await _userRepo.GetAllAsync();
-        if (users.Count == 0 && !string.IsNullOrEmpty(_defaultUser))
-        {
-            return new List<UserDto>
-            {
-                new("default", _defaultUser, "admin", DateTime.UtcNow.ToString("o"))
-            };
-        }
-
         var result = new List<UserDto>(users.Count);
         foreach (var u in users)
         {
@@ -137,7 +101,7 @@ public partial class AuthService
         };
 
         var existing = await _userRepo.GetByUsernameAsync(cleanUser);
-        if (existing != null || (await _userRepo.GetCountAsync() == 0 && string.Equals(cleanUser, _defaultUser, StringComparison.OrdinalIgnoreCase)))
+        if (existing != null)
         {
             return (false, "Bu kullanıcı adı zaten kayıtlı.");
         }

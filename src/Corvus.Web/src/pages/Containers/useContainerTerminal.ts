@@ -2,205 +2,151 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { useI18n } from '../../i18n';
-import {
-  type TerminalConnectionState,
-  createTerminalOptions,
-  buildTerminalWsUrl
-} from './terminal/terminal.utils';
+import { useLoadEffect } from '../../hooks/useLoadEffect';
+import { useAccess } from '../../hooks/useCapabilities';
+import { ACTIVE_SYSTEM_CHANGED_EVENT, DEFAULT_SYSTEM_ID, getActiveSystemId } from '../../hooks/activeSystemStore';
+import { type TerminalConnectionState, createTerminalOptions, buildTerminalWsUrl } from './terminal/terminal.utils';
 
-/**
- * Konteyner terminal oturumunun yaşam döngüsü:
- * xterm örneği, WebSocket bağlantısı, yeniden boyutlandırma ve ESC ile kapatma.
- */
-export function useContainerTerminal(containerId: string, onClose: () => void) {
+export function buildHostTerminalUrl(target: string) {
+  const url = new URL('/api/v1/systems/' + encodeURIComponent(target) + '/shell', window.location.origin);
+  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.searchParams.set('systemId', target);
+  return url.toString();
+}
+
+export function useContainerTerminal(containerId: string, onClose?: () => void, hostShell = false) {
   const { t } = useI18n();
+  // A language change must not reopen or interrupt a live session.
+  const translate = useRef(t);
+  useEffect(() => { translate.current = t; }, [t]);
+  const { allows, admin } = useAccess();
+  const [target] = useState(getActiveSystemId);
+  const remote = target !== DEFAULT_SYSTEM_ID;
+  const enabled = hostShell ? admin : allows('docker.terminal') && (!remote || /^[a-f0-9]{64}$/.test(containerId));
   const terminalElementRef = useRef<HTMLDivElement | null>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
-
   const [connectionState, setConnectionState] = useState<TerminalConnectionState>('connecting');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [shell, setShell] = useState<string>('auto');
+  const [shell, setShell] = useState('auto');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const generation = useRef(0);
+  const [attempt, setAttempt] = useState(0);
 
-  // Terminal ebatlarını ana sürece (Docker daemon) bildirme
-  const sendResize = useCallback((cols: number, rows: number) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: 'resize',
-        cols,
-        rows
-      }));
+  const connect = useCallback(() => {
+    const element = terminalElementRef.current;
+    if (!enabled || !element || target !== getActiveSystemId() || document.hidden) {
+      setConnectionState('disconnected');
+      return;
     }
-  }, []);
-
-  // WebSocket ve xterm oturumunu başlatma
-  const connectTerminal = useCallback(() => {
-    // Önceki bağlantıyı ve terminal örneğini güvenle temizle
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-    if (xtermRef.current) {
-      xtermRef.current.dispose();
-      xtermRef.current = null;
-    }
-    if (fitAddonRef.current) {
-      fitAddonRef.current.dispose();
-      fitAddonRef.current = null;
-    }
-
-    if (!terminalElementRef.current) return;
-
     setConnectionState('connecting');
     setErrorMessage(null);
-
-    // xterm başlatma
     const term = new XTerm(createTerminalOptions());
-
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-
-    // DOM'a bağlama
-    terminalElementRef.current.innerHTML = '';
-    term.open(terminalElementRef.current);
+    element.replaceChildren();
+    term.open(element);
     fitAddon.fit();
     term.focus();
 
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(hostShell
+        ? buildHostTerminalUrl(target)
+        : buildTerminalWsUrl(containerId, shell, target));
+    } catch {
+      term.dispose();
+      setConnectionState('error');
+      setErrorMessage(translate.current('containers.terminalWsInitError'));
+      return;
+    }
+    ws.binaryType = 'arraybuffer';
     xtermRef.current = term;
     fitAddonRef.current = fitAddon;
-
-    const ws = new WebSocket(buildTerminalWsUrl(containerId, shell));
-    ws.binaryType = 'arraybuffer';
-    wsRef.current = ws;
-
+    let disposed = false;
+    const active = () => generation.current === attempt && !disposed && !document.hidden && target === getActiveSystemId();
+    const sendResize = () => {
+      if (active() && ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+    };
     ws.onopen = () => {
+      if (!active()) { ws.close(); return; }
       setConnectionState('connected');
-      // İlk ebatları Docker exec sürecine gönder
-      sendResize(term.cols, term.rows);
+      sendResize();
     };
-
-    ws.onmessage = (event) => {
-      if (typeof event.data === 'string') {
-        term.write(event.data);
-      } else if (event.data instanceof ArrayBuffer) {
-        term.write(new Uint8Array(event.data));
-      } else if (event.data instanceof Blob) {
-        event.data.arrayBuffer().then((buf) => {
-          term.write(new Uint8Array(buf));
-        });
-      }
+    ws.onmessage = event => {
+      if (active()) term.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
     };
-
-    ws.onerror = (e) => {
-      console.error('Terminal WebSocket hatası:', e);
+    ws.onerror = () => {
+      if (!active()) return;
       setConnectionState('error');
-      setErrorMessage(t('containers.terminalError'));
+      setErrorMessage(translate.current('containers.terminalError'));
     };
-
-    ws.onclose = (event) => {
+    ws.onclose = () => {
+      if (active()) setConnectionState('disconnected');
+    };
+    let rejected = false;
+    const input = term.onData(data => {
+      if (!active() || ws.readyState !== WebSocket.OPEN) return;
+      if ((remote || hostShell) && new TextEncoder().encode(data).length > 65536) {
+        rejected = true;
+        setErrorMessage(translate.current('containers.terminalInputLimit'));
+        return;
+      }
+      if (rejected) { rejected = false; setErrorMessage(null); }
+      ws.send(data);
+    });
+    const resize = term.onResize(sendResize);
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      input.dispose();
+      resize.dispose();
+      ws.onmessage = ws.onopen = ws.onclose = ws.onerror = null;
+      ws.close();
+      term.dispose();
+      xtermRef.current = null;
+      fitAddonRef.current = null;
+    };
+    const disconnect = () => {
+      dispose();
       setConnectionState('disconnected');
-      if (event.code !== 1000 && event.code !== 1001) {
-        term.write(`\r\n\x1b[33m[Corvus] ${t('containers.connectionTerminated', { code: event.code })}\x1b[0m\r\n`);
-      }
+      setErrorMessage(translate.current('containers.terminalClosed'));
     };
-
-    // Terminal kullanıcı girdilerini WebSocket üzerinden Docker daemon'a aktar
-    const dataDisposable = term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(data);
-      }
-    });
-
-    // fitAddon resize dinleyicisi
-    const resizeDisposable = term.onResize((size) => {
-      sendResize(size.cols, size.rows);
-    });
-
+    const visibility = () => { if (document.hidden) disconnect(); };
+    window.addEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, disconnect);
+    window.addEventListener('pagehide', disconnect);
+    document.addEventListener('visibilitychange', visibility);
     return () => {
-      dataDisposable.dispose();
-      resizeDisposable.dispose();
+      window.removeEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, disconnect);
+      window.removeEventListener('pagehide', disconnect);
+      document.removeEventListener('visibilitychange', visibility);
+      dispose();
     };
-  }, [containerId, shell, sendResize, t]);
+  }, [attempt, containerId, enabled, hostShell, remote, shell, target]);
+  useLoadEffect(connect);
 
-  // İlk yükleme ve shell değişiminde bağlan
   useEffect(() => {
-    const cleanup = connectTerminal();
+    const fit = () => fitAddonRef.current?.fit();
+    const timer = window.setTimeout(fit, 150);
+    window.addEventListener('resize', fit);
     return () => {
-      if (cleanup) cleanup();
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-      if (xtermRef.current) {
-        xtermRef.current.dispose();
-        xtermRef.current = null;
-      }
-      if (fitAddonRef.current) {
-        fitAddonRef.current.dispose();
-        fitAddonRef.current = null;
-      }
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', fit);
     };
-  }, [connectTerminal]);
-
-  // Pencere boyutu veya tam ekran değiştiğinde fitAddon ile yeniden boyutlandır
+  }, [isFullscreen]);
   useEffect(() => {
-    const handleWindowResize = () => {
-      if (fitAddonRef.current && xtermRef.current) {
-        try {
-          fitAddonRef.current.fit();
-          sendResize(xtermRef.current.cols, xtermRef.current.rows);
-        } catch {
-          // ignore measurement errors during transition
-        }
-      }
-    };
-
-    // Modal açıldıktan hemen sonra hafif gecikmeli bir fit çağrısı (CSS geçişleri için)
-    const timer = setTimeout(handleWindowResize, 100);
-    window.addEventListener('resize', handleWindowResize);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', handleWindowResize);
-    };
-  }, [isFullscreen, sendResize]);
-
-  // ESC tuşuyla kapatma
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    if (!onClose) return;
+    const keyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', keyDown);
+    return () => window.removeEventListener('keydown', keyDown);
   }, [onClose]);
 
-  const handleClear = () => {
-    if (xtermRef.current) {
-      xtermRef.current.clear();
-      xtermRef.current.focus();
-    }
-  };
-
-  const handleReconnect = () => {
-    connectTerminal();
-  };
-
-  const focusTerminal = () => xtermRef.current?.focus();
-
   return {
-    terminalElementRef,
-    connectionState,
-    errorMessage,
-    shell,
-    setShell,
-    isFullscreen,
-    setIsFullscreen,
-    handleClear,
-    handleReconnect,
-    focusTerminal
+    terminalElementRef, xtermRef, connectionState, errorMessage, shell, setShell,
+    isFullscreen, setIsFullscreen, target,
+    handleClear: () => { xtermRef.current?.clear(); xtermRef.current?.focus(); },
+    handleReconnect: () => setAttempt(++generation.current),
+    focusTerminal: () => xtermRef.current?.focus()
   };
 }

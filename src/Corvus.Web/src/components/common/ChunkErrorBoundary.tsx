@@ -60,10 +60,10 @@ class ChunkErrorBoundaryInner extends React.Component<ChunkErrorBoundaryInnerPro
       }
 
       return (
-        <div className="min-h-screen bg-[#0d0e15] text-[#eceef6] flex flex-col items-center justify-center p-6 text-center">
-          <div className="w-full max-w-md bg-[#161824] border border-white/10 rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div className="min-h-screen bg-bg-canvas text-text-primary flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-full max-w-md bg-bg-subtle border border-white/10 rounded-2xl p-6 space-y-4 shadow-2xl">
             <h2 className="text-base font-semibold text-red-400">{t('errorBoundary.uiErrorTitle')}</h2>
-            <p className="text-xs text-[#9ba0b5] leading-relaxed font-mono break-words">
+            <p className="text-xs text-text-secondary leading-relaxed font-mono break-words">
               {this.state.errorMessage || t('errorBoundary.unexpectedError')}
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">

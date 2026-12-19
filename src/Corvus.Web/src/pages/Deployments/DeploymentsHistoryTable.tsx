@@ -8,7 +8,7 @@ import { Card, CardHeader, CardTitle } from '../../components/ui/Card';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { DeploymentTerminalLog } from '../Containers/deployments/DeploymentTerminalLog';
+import { DeploymentLogDetails } from '../Containers/deployments/DeploymentLogDetails';
 import { formatRelativeTime } from '../../utils/format';
 import { 
   GitBranch, 
@@ -56,7 +56,7 @@ export const DeploymentsHistoryTable: React.FC<DeploymentsHistoryTableProps> = (
     switch (record.triggerType) {
       case 'webhook_github':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-mono bg-cloud-200/10 text-cloud-200 border border-cloud-200/20">
             <GitBranch className="w-3 h-3" />
             GitHub
           </span>
@@ -234,9 +234,7 @@ export const DeploymentsHistoryTable: React.FC<DeploymentsHistoryTableProps> = (
             </div>
 
             <div className="h-[460px]">
-              <DeploymentTerminalLog 
-                logs={selectedLogRecord.logOutput ? selectedLogRecord.logOutput.split('\n') : []}
-                heightClass="h-[460px]"
+              <DeploymentLogDetails key={selectedLogRecord.id} id={selectedLogRecord.id} heightClass="h-[460px]"
               />
             </div>
 

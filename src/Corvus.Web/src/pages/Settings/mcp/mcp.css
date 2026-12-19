@@ -1,0 +1,4 @@
+.mcp-form select[data-enabled="true"] {
+  border-color: var(--status-up);
+  background-color: var(--status-up-bg);
+}

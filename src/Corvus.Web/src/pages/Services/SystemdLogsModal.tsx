@@ -9,6 +9,8 @@ export interface SystemdLogsModalProps {
   isOpen: boolean;
   onClose: () => void;
   logs: string[];
+  follow: 'off' | 'live' | 'unsupported' | 'failed';
+  onToggleFollow: () => void;
   loadingLogs: boolean;
   logLines: number;
   logsCopied: boolean;
@@ -20,6 +22,8 @@ export const SystemdLogsModal: React.FC<SystemdLogsModalProps> = ({
   unitName,
   isOpen,
   onClose,
+  follow,
+  onToggleFollow,
   logs,
   loadingLogs,
   logLines,
@@ -28,6 +32,10 @@ export const SystemdLogsModal: React.FC<SystemdLogsModalProps> = ({
   onCopyLogs
 }) => {
   const { t } = useI18n();
+  const output = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (follow === 'live' && output.current) output.current.scrollTop = output.current.scrollHeight;
+  }, [logs, follow]);
 
   return (
     <Modal
@@ -40,7 +48,7 @@ export const SystemdLogsModal: React.FC<SystemdLogsModalProps> = ({
     >
       <div className="space-y-3">
         {/* Ust Toolbar */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] text-[var(--text-muted)] font-mono">
               {t('services.systemdLines')}:
@@ -61,6 +69,9 @@ export const SystemdLogsModal: React.FC<SystemdLogsModalProps> = ({
             ))}
           </div>
 
+          <Button variant="default" size="sm" disabled={loadingLogs} onClick={onToggleFollow}>
+            {t(follow === 'live' ? 'services.systemdStopFollow' : 'services.systemdFollow')}
+          </Button>
           <Button
             variant="default"
             size="sm"
@@ -71,8 +82,13 @@ export const SystemdLogsModal: React.FC<SystemdLogsModalProps> = ({
           </Button>
         </div>
 
+        {(follow === 'unsupported' || follow === 'failed') && (
+          <p role="status" className="text-xs text-amber-400">
+            {t(follow === 'unsupported' ? 'services.systemdFollowUnavailable' : 'services.systemdFollowFailed')}
+          </p>
+        )}
         {/* Log Ciktisi Kutusu */}
-        <div className="relative font-mono text-xs p-4 bg-[#0a0a0c] border border-[var(--border-hairline)] rounded-lg overflow-x-auto max-h-[60vh] select-text">
+        <div ref={output} className="relative font-mono text-xs p-4 bg-bg-canvas border border-[var(--border-hairline)] rounded-lg overflow-x-auto max-h-[60vh] select-text">
           {loadingLogs ? (
             <div className="flex items-center justify-center py-12 text-[var(--text-muted)] gap-2">
               <RefreshCw className="w-4 h-4 animate-spin text-[var(--cloud-300)]" />

@@ -62,7 +62,7 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
         </p>
       </div>
 
-      {activeTab !== 'users' && activeTab !== 'alerts' && (
+      {activeTab !== 'users' && activeTab !== 'alerts' && activeTab !== 'mcp' && (
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           {saved && (
             <span className="flex items-center gap-1.5 text-xs text-[var(--status-up)] font-medium bg-[var(--status-up-bg)] border border-[var(--status-up)]/30 px-3 py-1.5 rounded-[var(--radius-sm)]">

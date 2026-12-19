@@ -1,6 +1,4 @@
 using Corvus.Api.Data;
-using Corvus.Api.Utils;
-using Microsoft.Data.Sqlite;
 
 namespace Corvus.Api.BackgroundServices;
 
@@ -40,7 +38,7 @@ public class MemoryTrimmerBackgroundService : BackgroundService
                     {
                         using var conn = _dbConnectionFactory.CreateConnection();
                         using var cmd = conn.CreateCommand();
-                        cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA shrink_memory;";
+                        cmd.CommandText = "PRAGMA wal_checkpoint(PASSIVE); PRAGMA shrink_memory;";
                         cmd.ExecuteNonQuery();
                     }
                     catch (Exception ex)
@@ -49,12 +47,6 @@ public class MemoryTrimmerBackgroundService : BackgroundService
                     }
                 }
 
-                SqliteConnection.ClearAllPools();
-                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                GC.WaitForPendingFinalizers();
-                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                NativeMemoryTrimmer.Trim();
-                _logger.LogDebug("Periyodik bellek kırpma tamamlandı (Sqlite shrink & checkpoint yapıldı, pool temizlendi, agresif Gen2 kompaksiyon ve Native trim uygulandı).");
             }
             catch (Exception ex)
             {

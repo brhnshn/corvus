@@ -35,7 +35,7 @@ public static class Program
             Console.ForegroundColor = ConsoleColor.Red;
             Console.WriteLine("HATA: HUB_URL ve NODE_KEY ortam değişkenleri veya argümanları zorunludur!");
             Console.ResetColor();
-            Console.WriteLine("Kullanım: docker run -e HUB_URL=\"...\" -e NODE_KEY=\"...\" ghcr.io/corvus/agent:latest");
+            Console.WriteLine("Kullanım: docker run -e HUB_URL=\"...\" -e NODE_KEY=\"...\" ghcr.io/brhnshn/corvus-agent:latest");
             Environment.Exit(1);
             return;
         }
@@ -49,7 +49,10 @@ public static class Program
         };
 
         var metricCollector = new SystemMetricCollector();
-        var dockerClient = new AgentDockerClient();
+        string? socketPath = Environment.GetEnvironmentVariable("DOCKER_SOCKET");
+        if (socketPath is not null && !Path.IsPathFullyQualified(socketPath))
+            throw new ArgumentException("DOCKER_SOCKET must be an absolute Unix socket path.");
+        var dockerClient = socketPath is null ? new AgentDockerClient() : new AgentDockerClient(socketPath);
         var tunnelClient = new AgentTunnelClient(metricCollector, dockerClient);
 
         try

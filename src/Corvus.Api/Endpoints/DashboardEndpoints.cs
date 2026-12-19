@@ -44,7 +44,10 @@ public static class DashboardEndpoints
             string systemId = string.IsNullOrWhiteSpace(requestedSystemId) ? "local-host" : requestedSystemId.Trim();
 
             var now = DateTime.UtcNow;
-            if (_cachedSummaries.TryGetValue(systemId, out var cached) && now < cached.Expiry)
+            // A scoped local MCP summary must neither read nor populate the aggregate panel cache.
+            bool scoped = httpContext.Features.Get<Mcp.McpPrincipal>() != null &&
+                httpContext.Request.Query["mcpScoped"] == "true" && systemId == "local-host";
+            if (!scoped && _cachedSummaries.TryGetValue(systemId, out var cached) && now < cached.Expiry)
             {
                 return Results.Ok(cached.Summary);
             }
@@ -54,12 +57,18 @@ public static class DashboardEndpoints
             if (systemId == "local-host")
             {
                 // Yerel Sunucu (Host) - Veritabanı ve yerel Docker sorgularını paralel çalıştır
-                var servicesTask = servicesRepo.GetAllAsync();
-                var containersTask = docker.GetContainersAsync();
-                var backupTask = backupRepo.GetLatestAsync();
+                var servicesTask = servicesRepo.GetAllAsync(scoped ? systemId : null);
+                // Keep non-Docker dashboard data available during a daemon outage.
+                async Task<List<DockerContainerInfo>> ReadInventoryAsync()
+                {
+                    try { return await docker.GetContainersAsync(); }
+                    catch (Services.Docker.DockerInventoryException) { return []; }
+                }
+                var containersTask = ReadInventoryAsync();
+                var backupTask = scoped ? null : backupRepo.GetLatestAsync();
                 var metricsTask = metricsRepo.GetLatestAsync();
 
-                await Task.WhenAll(servicesTask, containersTask, backupTask, metricsTask);
+                await Task.WhenAll(servicesTask, containersTask, (Task?)backupTask ?? Task.CompletedTask, metricsTask);
 
                 var services = await servicesTask;
                 int totalServices = services.Count;
@@ -71,7 +80,7 @@ public static class DashboardEndpoints
                 int totalContainers = containers.Count;
                 int runningContainers = containers.Count(c => c.State.Equals("running", StringComparison.OrdinalIgnoreCase));
 
-                var lastBackup = await backupTask;
+                var lastBackup = backupTask == null ? null : await backupTask;
                 var latestMetrics = await metricsTask;
 
                 summary = new DashboardSummaryDto(
@@ -85,7 +94,7 @@ public static class DashboardEndpoints
                     latestMetrics
                 );
 
-                _cachedSummaries[systemId] = (now.AddSeconds(15), summary);
+                if (!scoped) _cachedSummaries[systemId] = (now.AddSeconds(15), summary);
             }
             else
             {
@@ -108,11 +117,7 @@ public static class DashboardEndpoints
                     };
                 }
 
-                var containers = ringBuffer.GetCachedContainers(systemId);
-                if (containers.Count == 0)
-                {
-                    containers = await systemRepo.GetCachedContainersAsync(systemId);
-                }
+                var containers = ringBuffer.GetInventory(systemId) ?? await systemRepo.GetCachedContainersAsync(systemId);
 
                 int totalContainers = containers.Count;
                 int runningContainers = containers.Count(c => c.State.Equals("running", StringComparison.OrdinalIgnoreCase));

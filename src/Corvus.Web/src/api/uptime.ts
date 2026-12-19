@@ -39,6 +39,11 @@ export const uptimeApi = {
     return res;
   },
 
+  getUptimeSummary: (serviceId: string, range = '7d') =>
+    fetchJson<{ checks: UptimeCheckItem[]; totalChecks: number; upChecks: number }>(
+      '/uptime?' + new URLSearchParams({ service_id: serviceId, range, summary: 'true' })
+    ),
+
   getUptimeChecks: (serviceId: string, range = '7d') => 
     fetchJson<UptimeCheckItem[]>(`/uptime?service_id=${serviceId}&range=${range}`),
 

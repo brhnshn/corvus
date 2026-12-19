@@ -1,3 +1,5 @@
+using Corvus.Api.Mcp;
+using Corvus.Api.Services.Backups;
 using Corvus.Api.BackgroundServices;
 using Corvus.Api.Data;
 using Corvus.Api.Endpoints;
@@ -16,9 +18,27 @@ if (Corvus.Api.Utils.HealthProbe.IsRequested(args))
     Environment.Exit(await Corvus.Api.Utils.HealthProbe.RunAsync(port));
 }
 
-var builder = WebApplication.CreateSlimBuilder(args);
+bool setupCode = args is ["--setup-code"];
+var builder = WebApplication.CreateSlimBuilder(setupCode ? [] : args);
+if (setupCode)
+{
+    var factory = new DbConnectionFactory(builder.Configuration);
+    try
+    {
+        if (File.Exists(factory.DatabasePath) && new SetupStore(factory).IssueCode() is { } code)
+        {
+            Console.WriteLine(code);
+            return;
+        }
+    }
+    catch (Microsoft.Data.Sqlite.SqliteException) { }
+    Console.Error.WriteLine("Setup unavailable. Start an unclaimed Hub first.");
+    Environment.ExitCode = 1;
+    return;
+}
 
-builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+var address = Environment.GetEnvironmentVariable("CORVUS_LOOPBACK_ONLY") == "1" ? "127.0.0.1" : "0.0.0.0";
+builder.WebHost.UseUrls($"http://{address}:{port}");
 
 // JSON AOT Source Generator yapılandırması
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -44,6 +64,11 @@ builder.Services.AddHttpClient("NotificationClient")
         AllowAutoRedirect = false
     });
 builder.Services.AddSingleton<IDbConnectionFactory, DbConnectionFactory>();
+builder.Services.AddSingleton<SetupStore>();
+builder.Services.AddSingleton<SetupAccess>();
+builder.Services.AddScoped<SetupProbe>();
+builder.Services.AddSingleton<HubBackups>();
+builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddScoped<IServicesRepository, ServicesRepository>();
 builder.Services.AddScoped<IMetricsRepository, MetricsRepository>();
 builder.Services.AddScoped<IUptimeRepository, UptimeRepository>();
@@ -55,11 +80,16 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddSingleton<ISessionRepository, SessionRepository>();
 builder.Services.AddScoped<IAlertRuleRepository, AlertRuleRepository>();
 builder.Services.AddScoped<IActivityLogRepository, ActivityLogRepository>();
+builder.Services.AddSingleton<AutomationStore>();
+builder.Services.AddScoped<AutomationRunner>();
+builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddScoped<ISystemRepository, SystemRepository>();
 builder.Services.AddScoped<ISystemMetricRepository, SystemMetricRepository>();
 builder.Services.AddSingleton<IDeploymentRepository, DeploymentRepository>();
 builder.Services.AddSingleton<Corvus.Api.Services.Deployments.IDeploymentLockManager, Corvus.Api.Services.Deployments.DeploymentLockManager>();
-builder.Services.AddSingleton<Corvus.Api.Services.Deployments.IDeploymentEngine, Corvus.Api.Services.Deployments.DeploymentEngine>();
+builder.Services.AddSingleton<Corvus.Api.Services.Deployments.DeploymentEngine>();
+builder.Services.AddSingleton<Corvus.Api.Services.Deployments.IDeploymentEngine>(sp => sp.GetRequiredService<Corvus.Api.Services.Deployments.DeploymentEngine>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Corvus.Api.Services.Deployments.DeploymentEngine>());
 builder.Services.AddSingleton<Corvus.Api.Services.Deployments.IDeployWebhookTokenValidator, Corvus.Api.Services.Deployments.DeployWebhookTokenValidator>();
 
 builder.Services.AddSingleton<IDockerHttpClient, DockerHttpClient>();
@@ -90,6 +120,7 @@ builder.Services.AddSingleton<IOciRegistryClient, OciRegistryClient>();
 builder.Services.AddSingleton<IComposeFileService, ComposeFileService>();
 builder.Services.AddSingleton<IAutoHealingService, AutoHealingService>();
 builder.Services.AddSingleton<IActivityLogService, ActivityLogService>();
+builder.Services.AddHostedService(sp => (ActivityLogService)sp.GetRequiredService<IActivityLogService>());
 
 // Sistemler (Systems) Yönetimi Servisleri
 builder.Services.AddSingleton<Corvus.Api.Services.Systems.ITelemetryRingBuffer, Corvus.Api.Services.Systems.TelemetryRingBuffer>();
@@ -99,6 +130,7 @@ builder.Services.AddSingleton<Corvus.Api.Services.Systems.ISystemTunnelManager, 
 builder.Services.AddSingleton<Corvus.Api.Services.Systems.ISystemdServiceClient, Corvus.Api.Services.Systems.SystemdServiceClient>();
 
 // Arka Plan Servisleri
+builder.Services.AddSingleton<DiscoveryClock>();
 builder.Services.AddHostedService<ContainerDiscoveryService>();
 builder.Services.AddHostedService<SystemMetricsCollector>();
 builder.Services.AddHostedService<UptimeCheckerService>();
@@ -139,7 +171,14 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddScoped<McpAccess>();
+builder.Services.AddScoped<McpTools>();
+builder.Services.AddSingleton<McpDispatch>();
+builder.Services.AddSingleton<McpJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<McpJobs>());
+
 var app = builder.Build();
+using var backupLease = app.Services.GetRequiredService<HubBackups>().AcquireLease();
 
 var invalidProxyEntries = Corvus.Api.Services.Auth.ForwardedHeadersTrust.Apply(new ForwardedHeadersOptions(), knownProxiesEnv);
 if (invalidProxyEntries.Count > 0)
@@ -164,13 +203,23 @@ using (var scope = app.Services.CreateScope())
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
+        var backups = scope.ServiceProvider.GetRequiredService<HubBackups>();
+        bool changed = backups.BeforeMigration(scope.ServiceProvider.GetRequiredService<IAuthService>().IsAuthEnabled);
         DatabaseMigrator.Migrate(db, logger);
-        var deployRepo = scope.ServiceProvider.GetRequiredService<Corvus.Api.Data.IDeploymentRepository>();
-        deployRepo.CleanupStaleDeploymentsAsync().GetAwaiter().GetResult();
+        if (!scope.ServiceProvider.GetRequiredService<IAuthService>().IsAuthEnabled &&
+            scope.ServiceProvider.GetRequiredService<SetupAccess>().Status.Step != 0)
+            throw new InvalidOperationException("First-run setup requires CORVUS_AUTH_ENABLED=true.");
+        if (changed)
+        {
+            backups.AfterMigration();
+            app.Lifetime.ApplicationStarted.Register(backups.Started);
+        }
+        scope.ServiceProvider.GetRequiredService<AutomationStore>().Recover(AutomationRunner.Now, changed);
     }
     catch (Exception ex)
     {
         logger.LogError(ex, "Veritabanı migration veya başlangıç temizliği sırasında kritik hata!");
+        throw;
     }
 }
 
@@ -185,8 +234,23 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (Corvus.Api.Services.SessionStoreException) when (!context.Response.HasStarted)
+    {
+        app.Logger.LogError("Session storage operation failed.");
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    }
+    catch (Corvus.Api.Services.Docker.DockerInventoryException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    }
+});
+
 app.UseCors();
 app.UseWebSockets();
+app.Use(SetupGate.Invoke);
 
 // Statik Dosyalar (Frontend SPA çıktısı için optimize önbellekleme)
 app.UseDefaultFiles();
@@ -208,6 +272,9 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 // Minimal API Endpoint Grupları
+app.MapSetupEndpoints();
+app.MapCorvusMcp();
+app.MapReadinessEndpoints();
 app.MapServicesEndpoints();
 app.MapContainersEndpoints();
 app.MapMetricsEndpoints();
@@ -218,6 +285,7 @@ app.MapUsersEndpoints();
 app.MapDashboardEndpoints();
 app.MapSettingsEndpoints();
 app.MapBackupEndpoints();
+app.MapBackupCenter();
 app.MapStatusPageEndpoints();
 app.MapIncidentEndpoints();
 app.MapNotificationEndpoints();
@@ -227,7 +295,9 @@ app.MapDeploymentsEndpoints();
 app.MapDeployWebhookEndpoints();
 app.MapAlertRulesEndpoints();
 app.MapActivityLogEndpoints();
+app.MapAutomationEndpoints();
 app.MapSystemsEndpoints();
+app.MapHostTerminal();
 app.MapAgentTunnelEndpoints();
 
 // SPA Routing Fallback (Asla önbelleklenmemeli; her zaman taze chunk hash'lerini döndürür)

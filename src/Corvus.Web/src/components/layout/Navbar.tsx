@@ -47,7 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [onOpenCommandPalette]);
 
   return (
-    <header className="h-16 border-b border-white/10 bg-[#161824]/90 backdrop-blur-xl sticky top-0 z-30 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 select-none">
+    <header className="h-16 border-b border-white/10 bg-bg-subtle/90 backdrop-blur-xl sticky top-0 z-30 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4 select-none">
       {/* Sol: Logo + Sistem Başlığı veya Geri Dönüş Breadcrumb */}
       <div className="flex items-center gap-3 shrink-0 min-w-0">
         {/* Sidebar açma/kapatma butonu (yalnızca sunucu içi operasyonel sayfalarda) */}
@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onToggleSidebar}
             title={isSidebarCollapsed ? t('nav.showSidebar') : t('nav.hideSidebar')}
             aria-label={isSidebarCollapsed ? t('nav.showSidebar') : t('nav.hideSidebar')}
-            className="p-1.5 rounded-xl text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer"
+            className="p-1.5 rounded-xl text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             {isSidebarCollapsed ? (
               <PanelLeftOpen className="w-4 h-4" />
@@ -82,23 +82,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               (e.target as HTMLElement).style.display = 'none';
             }}
           />
-          <span className="font-bold text-sm sm:text-base tracking-wider text-[#eceef6] font-mono leading-none">
+          <span className="font-bold text-sm sm:text-base tracking-wider text-text-primary font-mono leading-none">
             CORVUS
           </span>
         </button>
 
         {/* Konum Rozeti veya Breadcrumb */}
         <div className="flex items-center gap-1.5 text-xs font-mono">
-          <span className="text-[#9ba0b5]/50">/</span>
+          <span className="text-text-secondary/50">/</span>
           {isFleetView ? (
-            <span className="text-[11px] font-mono text-[#eceef6] bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+            <span className="text-[11px] font-mono text-text-primary bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
               {t('nav.systems')}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => onSelectPage('systems')}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/20 text-indigo-300 transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--action)]/10 hover:bg-[var(--action)]/20 border border-[var(--action)]/20 text-[var(--action)] transition-colors cursor-pointer"
               title={t('nav.backToSystems')}
             >
               <Server className="w-3 h-3 shrink-0" />
@@ -116,13 +116,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-[#9ba0b5] hover:text-[#eceef6] transition-all cursor-pointer font-mono group"
+            className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs text-text-secondary hover:text-text-primary transition-all cursor-pointer font-mono group"
           >
             <div className="flex items-center gap-2">
-              <Search className="w-3.5 h-3.5 text-[#9ba0b5] group-hover:text-[#eceef6] transition-colors" />
+              <Search className="w-3.5 h-3.5 text-text-secondary group-hover:text-text-primary transition-colors" />
               <span className="truncate">{t('systems.searchPlaceholder')}</span>
             </div>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/10 border border-white/10 text-[#9ba0b5]">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/10 border border-white/10 text-text-secondary">
               Ctrl K
             </kbd>
           </button>
@@ -138,9 +138,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onRefresh}
             disabled={isRefreshing}
             title={t('common.refresh')}
-            className="p-2 rounded-xl text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+            className="p-2 rounded-xl text-text-secondary hover:text-text-primary hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[var(--action)]' : ''}`} />
           </button>
         )}
 
@@ -158,8 +158,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer
             ${
               currentPage === 'profile'
-                ? 'bg-indigo-500/20 border-indigo-400/40 text-indigo-200'
-                : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10 text-[#9ba0b5] hover:text-[#eceef6]'
+                ? 'bg-[var(--action)]/20 border-[var(--action)]/40 text-[var(--action)]'
+                : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/10 text-text-secondary hover:text-text-primary'
             }
           `}
         >
@@ -177,7 +177,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onLogout}
             title={t('nav.logout')}
-            className="p-2 rounded-xl text-[#9ba0b5] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-text-secondary hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>

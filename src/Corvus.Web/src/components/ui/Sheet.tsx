@@ -1,3 +1,4 @@
+import { useDialog } from './useDialog';
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../../i18n';
@@ -49,36 +50,20 @@ export const Sheet: React.FC<SheetProps> = ({
           setVisible(true);
         });
       });
-      document.body.style.overflow = 'hidden';
     } else {
       timer = setTimeout(() => {
         setMounted(false);
-      }, 500);
-      document.body.style.overflow = '';
+      }, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
     }
 
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(rAf1);
       cancelAnimationFrame(rAf2);
-      document.body.style.overflow = '';
     };
   }, [isOpen]);
 
-  // ESC tuşu ile kapatma
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  const { ref, titleId } = useDialog<HTMLElement>(isOpen && mounted, onClose);
 
   if (!mounted) return null;
 
@@ -95,7 +80,11 @@ export const Sheet: React.FC<SheetProps> = ({
 
       {/* Sheet Container: Ekranın tam alt ortasından (translate(-50%, 105%) -> (0)) kayarak açılır */}
       <section
-        role="dialog"
+        inert={!isOpen}
+        ref={ref}
+      tabIndex={-1}
+      aria-labelledby={title ? titleId : undefined}
+      role="dialog"
         aria-modal="true"
         style={{
           transform: visible ? 'translate(-50%, 0)' : 'translate(-50%, 105%)',
@@ -105,28 +94,30 @@ export const Sheet: React.FC<SheetProps> = ({
           fixed left-1/2 bottom-0 z-50 pointer-events-auto
           ${maxWidth} sheet-glass overflow-hidden
           rounded-t-[28px] px-3.5 pt-2.5 pb-[calc(18px+env(safe-area-inset-bottom,0px))]
-          border-t border-x border-white/10
-          shadow-[0_-12px_40px_rgba(0,0,0,.6),inset_0_1px_0_rgba(255,255,255,.14)]
-          max-h-[90vh] flex flex-col
+          border-t border-x border-[var(--border-hairline)]
+          shadow-2xl
+          max-h-[90dvh] flex flex-col
           ${className}
         `}
       >
         {/* Tutamaç Çubuğu (hn: width: 38px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); margin: 0 auto 12px) */}
-        <div className="w-[38px] h-[5px] rounded-[3px] bg-white/15 mx-auto mb-3 shrink-0" />
+        <div className="w-[38px] h-[5px] rounded-[3px] bg-[var(--border-strong)] mx-auto mb-3 shrink-0" />
 
         {/* Başlık Alanı */}
         {(title || showCloseButton) && (
           <div className="flex items-start justify-between gap-2 px-1.5 pb-2 shrink-0">
             <div className="min-w-0 flex-1">
+              <div id={titleId}>
               {typeof title === 'string' ? (
-                <h3 className="text-[16px] font-semibold text-[#eceef6] leading-tight">
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] leading-tight">
                   {title}
                 </h3>
               ) : (
                 title
               )}
+              </div>
               {subtitle && (
-                <div className="text-[11px] text-[#9ba0b5] font-normal mt-0.5">
+                <div className="text-[11px] text-[var(--text-secondary)] font-normal mt-0.5">
                   {subtitle}
                 </div>
               )}
@@ -135,7 +126,7 @@ export const Sheet: React.FC<SheetProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 rounded-full text-[#9ba0b5] hover:text-[#eceef6] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                className="dialog-close p-1 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
                 aria-label={t('common.close')}
               >
                 <X className="w-4 h-4" />
@@ -145,7 +136,7 @@ export const Sheet: React.FC<SheetProps> = ({
         )}
 
         {/* İçerik */}
-        <div className="overflow-y-auto flex-1">
+        <div className="overflow-y-auto overscroll-contain min-h-0 flex-1">
           {children}
         </div>
       </section>

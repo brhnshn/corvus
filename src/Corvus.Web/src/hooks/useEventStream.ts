@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { refreshVisibleData } from './useLoadEffect';
 import { invalidateCache } from '../api/client';
 
 export interface UseEventStreamProps {
@@ -19,12 +20,25 @@ export function useEventStream({
   useEffect(() => {
     if (isStatusPath) return;
     if (authLoading) return;
-    if (authEnabled && !isAuthenticated) return;
+    if (authEnabled === undefined || (authEnabled && !isAuthenticated)) return;
 
     let eventSource: EventSource | null = null;
     let retryCount = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let isDisposed = false;
+
+    let cursor: { epoch: string; sequence: number } | undefined;
+    let resync: ReturnType<typeof setTimeout> | undefined;
+    const reconcile = () => {
+      if (resync !== undefined) return;
+      // A slow reader may receive a burst after missing data. Fetch once,
+      // after the queued events, instead of reloading for every replay.
+      resync = setTimeout(() => {
+        resync = undefined;
+        invalidateCache();
+        void refreshVisibleData().catch(err => console.warn('Event stream refresh failed', err));
+      }, 100);
+    };
 
     const connect = () => {
       if (isDisposed) return;
@@ -34,17 +48,33 @@ export function useEventStream({
       }
 
       try {
-        eventSource = new EventSource('/api/stream/events');
+        const source = new EventSource('/api/stream/events');
+        eventSource = source;
 
         eventSource.onopen = () => {
           retryCount = 0; // Bağlantı başarılıysa sayacı sıfırla
         };
 
         eventSource.onmessage = (event) => {
+          if (isDisposed || source !== eventSource) return;
           try {
             const parsed = JSON.parse(event.data);
-            window.dispatchEvent(new CustomEvent('corvus_event', { detail: parsed }));
             const eventType: string | undefined = parsed.eventType || parsed.type;
+            const match = /^([^:]+):(\d+)$/.exec(event.lastEventId || '');
+            if (match) {
+              const epoch = match[1];
+              const sequence = Number(match[2]);
+              if (eventType === 'connected') {
+                // The greeting is a high-water mark for the replay that follows.
+                if (cursor ? epoch !== cursor.epoch || sequence !== cursor.sequence : sequence > 0) reconcile();
+                cursor = { epoch, sequence };
+                return;
+              }
+              if (cursor && epoch === cursor.epoch && sequence <= cursor.sequence) return;
+              if (cursor && (epoch !== cursor.epoch || sequence > cursor.sequence + 1)) reconcile();
+              cursor = { epoch, sequence };
+              if (resync !== undefined) return;
+            }
             if (eventType?.includes('container')) {
               invalidateCache('/containers');
               invalidateCache('/dashboard');
@@ -59,13 +89,14 @@ export function useEventStream({
               invalidateCache('/push-monitors');
               invalidateCache('/dashboard');
             }
+            window.dispatchEvent(new CustomEvent('corvus_event', { detail: parsed }));
           } catch {
             // keepalive/ping mesajları JSON olmayabilir
           }
         };
 
         eventSource.onerror = () => {
-          if (isDisposed) return;
+          if (isDisposed || eventSource !== source) return;
           eventSource?.close();
           eventSource = null;
 
@@ -107,6 +138,7 @@ export function useEventStream({
 
     return () => {
       isDisposed = true;
+      clearTimeout(resync);
       if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibility);

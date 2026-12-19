@@ -12,21 +12,21 @@ export const PublicStatusDisabled: React.FC<PublicStatusDisabledProps> = ({ mess
   const { t } = useI18n();
 
   return (
-    <div className="min-h-screen bg-[#0d0e15] text-[#eceef6] flex flex-col items-center justify-center p-4 selection:bg-white/20 animate-rv">
+    <div className="min-h-screen bg-bg-canvas text-text-primary flex flex-col items-center justify-center p-4 selection:bg-white/20 animate-rv">
       <div className="absolute top-6 right-6 flex items-center gap-3">
         <LanguageSwitch variant="compact" />
       </div>
 
       <div className="w-full max-w-md surface rounded-[24px] p-8 text-center space-y-5 shadow-2xl border border-white/10">
-        <div className="w-14 h-14 rounded-[16px] bg-[#fbbf24]/15 border border-[#fbbf24]/30 text-[#fbbf24] flex items-center justify-center mx-auto">
+        <div className="w-14 h-14 rounded-[16px] bg-status-warn/15 border border-status-warn/30 text-status-warn flex items-center justify-center mx-auto">
           <EyeOff className="w-7 h-7" />
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-xl font-bold text-[#eceef6]">
+          <h2 className="text-xl font-bold text-text-primary">
             {t('publicStatus.disabledTitle')}
           </h2>
-          <p className="text-xs sm:text-sm text-[#9ba0b5] leading-relaxed">
+          <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
             {message || t('publicStatus.disabledDesc')}
           </p>
         </div>

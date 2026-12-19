@@ -162,11 +162,7 @@ public static partial class SystemsEndpoints
             catch { }
 
             ringBuffer.TryGetLatest(id, out var latest);
-            var containers = ringBuffer.GetCachedContainers(id);
-            if (containers.Count == 0)
-            {
-                containers = await repo.GetCachedContainersAsync(id);
-            }
+            var containers = ringBuffer.GetInventory(id) ?? await repo.GetCachedContainersAsync(id);
 
             int running = containers.Count(c => c.State.Equals("running", StringComparison.OrdinalIgnoreCase));
 
@@ -261,7 +257,13 @@ public static partial class SystemsEndpoints
         }).RequireAdmin();
 
         MapSystemTelemetryEndpoints(group);
+        group.MapPost("/{id}/files", ManageFilesAsync).RequireAdmin();
         MapSystemContainerEndpoints(group);
+        group.MapGet("/{id}/capabilities", ReadCapabilitiesAsync);
+        group.MapGet("/{id}/docker/inventory/{kind}", ReadDockerInventoryAsync).RequireAdmin();
+        group.MapPost("/{id}/docker/inventory/{kind}", ChangeDockerAssetAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4096)).RequireAdmin();
         MapSystemdEndpoints(group);
+        MapLinuxTools(group);
     }
 }

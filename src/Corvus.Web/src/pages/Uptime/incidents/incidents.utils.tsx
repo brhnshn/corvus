@@ -13,9 +13,9 @@ export const getSeverityStyle = (severity: string) => {
       };
     case 'maintenance':
       return {
-        border: 'border-purple-500/30',
-        badge: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
-        icon: <Wrench className="w-4 h-4 text-purple-400" />
+        border: 'border-cloud-200/30',
+        badge: 'bg-cloud-200/20 text-cloud-200 border-cloud-200/30',
+        icon: <Wrench className="w-4 h-4 text-cloud-200" />
       };
     case 'warning':
       return {

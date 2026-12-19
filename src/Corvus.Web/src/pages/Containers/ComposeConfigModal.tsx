@@ -1,3 +1,4 @@
+import { useAccess } from '../../hooks/useCapabilities';
 import React from 'react';
 import {
   RotateCw,
@@ -13,6 +14,8 @@ import { ComposeModalFooter } from './compose/ComposeModalFooter';
 
 interface ComposeConfigModalProps {
   projectName: string;
+  systemId: string;
+  systemName: string;
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
@@ -21,11 +24,14 @@ interface ComposeConfigModalProps {
 
 export const ComposeConfigModal: React.FC<ComposeConfigModalProps> = ({
   projectName,
+  systemId,
+  systemName,
   isOpen,
   onClose,
   onSuccess,
   isAdmin = true
 }) => {
+  const { allows } = useAccess();
   const { t } = useI18n();
 
   const {
@@ -49,9 +55,9 @@ export const ComposeConfigModal: React.FC<ComposeConfigModalProps> = ({
     handleCopy,
     handleSaveOnly,
     handleDeploy
-  } = useComposeConfig({ projectName, isOpen, onSuccess, isAdmin });
+  } = useComposeConfig({ projectName, systemId, isOpen, onSuccess, isAdmin, canDeploy: allows('compose.manage') });
 
-  if (!isOpen) return null;
+  if (!isOpen || !isAdmin) return null;
 
   return (
     <div
@@ -67,6 +73,7 @@ export const ComposeConfigModal: React.FC<ComposeConfigModalProps> = ({
       >
         <ComposeModalHeader
           projectName={projectName}
+          target={systemName + " (" + systemId + ")"}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           composeData={composeData}
@@ -109,7 +116,7 @@ export const ComposeConfigModal: React.FC<ComposeConfigModalProps> = ({
                 activeTab={activeTab}
                 content={activeContent}
                 onChange={setActiveContent}
-                disabled={!isAdmin || saving || deploying}
+                disabled={!isAdmin || !composeData?.revision || saving || deploying}
                 lineCount={lineCount}
                 lineNumbers={lineNumbers}
                 copied={copied}
@@ -124,7 +131,7 @@ export const ComposeConfigModal: React.FC<ComposeConfigModalProps> = ({
         </div>
 
         <ComposeModalFooter
-          isAdmin={isAdmin}
+          isAdmin={isAdmin && !!composeData?.revision}
           loading={loading}
           saving={saving}
           deploying={deploying}

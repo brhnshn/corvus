@@ -60,14 +60,18 @@ jobs:
           exit-code: '1'
 
   image-scan:
-    name: Trivy Container Image Scan
+    name: Trivy Container Image Scan (${{ matrix.file }})
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [Dockerfile, Dockerfile.agent]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Build local Docker image
-        run: docker build -t corvus:trivy-scan .
+        run: docker build -f "${{ matrix.file }}" -t corvus:trivy-scan .
 
       - name: Trivy image scan (SARIF report)
         # Pinned to v0.36.0 commit SHA (post-March 2026 supply-chain hardening)
@@ -87,7 +91,7 @@ jobs:
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: 'trivy-image-results.sarif'
-          category: 'trivy-image'
+          category: 'trivy-image-${{ matrix.file }}'
 
       - name: Trivy image gate (fail on fixable CRITICAL/HIGH)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25

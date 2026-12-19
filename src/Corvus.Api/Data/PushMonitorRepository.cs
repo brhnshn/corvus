@@ -12,6 +12,7 @@ public interface IPushMonitorRepository
     Task<bool> UpdateAsync(PushMonitor monitor);
     Task<bool> DeleteAsync(string id);
     Task RecordPingAsync(string token);
+    Task<bool> TryMarkOverdueAsync(PushMonitor observed);
     Task UpdateStatusAsync(string id, string status);
 }
 
@@ -153,6 +154,16 @@ public class PushMonitorRepository : IPushMonitorRepository
             WHERE token = @token";
 
         await conn.ExecuteAsync(sql, new { token, now });
+    }
+
+    public async Task<bool> TryMarkOverdueAsync(PushMonitor observed)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.ExecuteAsync("""
+            UPDATE push_monitors SET status = 'down'
+            WHERE id = @Id AND status = @Status AND status != 'down' AND last_seen_at IS @LastSeenAt
+              AND expected_interval_minutes = @ExpectedIntervalMinutes AND grace_period_minutes = @GracePeriodMinutes
+            """, observed) == 1;
     }
 
     public async Task UpdateStatusAsync(string id, string status)

@@ -13,6 +13,8 @@ public static class AuthEndpoints
         group.MapGet("/status", async (HttpContext context, IAuthService auth) =>
         {
             bool hasUsers = await auth.HasUsersAsync();
+            if (!hasUsers && auth.IsAuthEnabled)
+                return Results.Ok(new AuthStatusResponse(true, false, null, null, false, false));
             bool regEnabled = await auth.IsRegistrationEnabledAsync();
 
             if (!auth.IsAuthEnabled)
@@ -29,7 +31,7 @@ public static class AuthEndpoints
             }
 
             string? token = context.Request.Cookies["corvus_session"];
-            var (isAuth, username) = auth.ValidateSessionToken(token);
+            var (isAuth, username) = await auth.ValidateSessionTokenAsync(token);
             string? userRole = isAuth && !string.IsNullOrEmpty(username) ? await auth.GetUserRoleAsync(username) : null;
 
             return Results.Ok(new AuthStatusResponse(true, isAuth, isAuth ? username : null, userRole, hasUsers, regEnabled));
@@ -60,8 +62,8 @@ public static class AuthEndpoints
             }
 
             // Kayıt olan kullanıcıyı doğrudan oturum açmış olarak işaretle
-            string token = auth.GenerateSessionToken(username);
-            bool isSecure = context.Request.IsHttps || string.Equals(context.Request.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+            string token = await auth.GenerateSessionTokenAsync(username);
+            bool isSecure = context.Request.IsHttps;
             context.Response.Cookies.Append("corvus_session", token, new CookieOptions
             {
                 HttpOnly = true,
@@ -100,8 +102,8 @@ public static class AuthEndpoints
             rateLimiter.Reset(attemptKey);
 
 
-            string token = auth.GenerateSessionToken(username);
-            bool isLoginSecure = context.Request.IsHttps || string.Equals(context.Request.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+            string token = await auth.GenerateSessionTokenAsync(username);
+            bool isLoginSecure = context.Request.IsHttps;
             context.Response.Cookies.Append("corvus_session", token, new CookieOptions
             {
                 HttpOnly = true,
@@ -126,7 +128,7 @@ public static class AuthEndpoints
             if (string.IsNullOrEmpty(username))
             {
                 string? token = context.Request.Cookies["corvus_session"];
-                var (_, u) = auth.ValidateSessionToken(token);
+                var (_, u) = await auth.ValidateSessionTokenAsync(token);
                 username = u;
             }
 
@@ -144,10 +146,10 @@ public static class AuthEndpoints
             return Results.Ok(new GenericApiResponse(true, "Şifre başarıyla güncellendi."));
         }).AddEndpointFilter<CorvusAuthFilter>();
 
-        group.MapPost("/logout", (HttpContext context, IAuthService auth) =>
+        group.MapPost("/logout", async (HttpContext context, IAuthService auth) =>
         {
             string? token = context.Request.Cookies["corvus_session"];
-            auth.InvalidateSessionToken(token);
+            await auth.InvalidateSessionTokenAsync(token);
             context.Response.Cookies.Delete("corvus_session");
             return Results.Ok(new GenericApiResponse(true, "Çıkış yapıldı."));
         });

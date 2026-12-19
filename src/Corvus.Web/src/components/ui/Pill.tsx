@@ -18,19 +18,19 @@ export const Pill: React.FC<PillProps> = ({
   className = '',
 }) => {
   const statusStyles = {
-    ok: 'bg-[#34d399]/16 text-[#34d399] border-[#34d399]/30',
-    warn: 'bg-[#fbbf24]/16 text-[#fbbf24] border-[#fbbf24]/30',
-    err: 'bg-[#f87171]/16 text-[#f87171] border-[#f87171]/30',
-    info: 'bg-[#818cf8]/16 text-[#818cf8] border-[#818cf8]/30',
-    neutral: 'bg-white/10 text-[#9ba0b5] border-white/15',
+    ok: 'bg-status-up/16 text-status-up border-status-up/30',
+    warn: 'bg-status-warn/16 text-status-warn border-status-warn/30',
+    err: 'bg-status-down/16 text-status-down border-status-down/30',
+    info: 'bg-cloud-200/16 text-cloud-200 border-cloud-200/30',
+    neutral: 'bg-white/10 text-text-secondary border-white/15',
   }[status];
 
   const dotBg = {
-    ok: 'bg-[#34d399]',
-    warn: 'bg-[#fbbf24]',
-    err: 'bg-[#f87171]',
-    info: 'bg-[#818cf8]',
-    neutral: 'bg-[#9ba0b5]',
+    ok: 'bg-status-up',
+    warn: 'bg-status-warn',
+    err: 'bg-status-down',
+    info: 'bg-cloud-200',
+    neutral: 'bg-text-secondary',
   }[status];
 
   return (

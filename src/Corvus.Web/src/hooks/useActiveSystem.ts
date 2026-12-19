@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import {
   readActiveSystem,
+  pinSystem,
+  applySystemEvent,
   setActiveSystem,
   ACTIVE_SYSTEM_CHANGED_EVENT,
   type ActiveSystem,
@@ -13,23 +15,17 @@ export function useActiveSystem(): {
 } {
   const [system, setSystem] = useState<ActiveSystem>(readActiveSystem);
 
-  useEffect(() => {
+  const initial = useRef(system);
+  useLayoutEffect(() => {
+    const release = pinSystem(initial.current);
     const handleSystemChange = (e: Event) => {
       const customEvent = e as CustomEvent<{ systemId?: string; systemName?: string } | undefined>;
-      const detail = customEvent.detail;
-      if (detail && (detail.systemId || detail.systemName)) {
-        const fallback = readActiveSystem();
-        setSystem({
-          id: detail.systemId || fallback.id,
-          name: detail.systemName || fallback.name,
-        });
-      } else {
-        setSystem(readActiveSystem());
-      }
+      setSystem(applySystemEvent(customEvent.detail));
     };
 
     window.addEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, handleSystemChange);
     return () => {
+      release();
       window.removeEventListener(ACTIVE_SYSTEM_CHANGED_EVENT, handleSystemChange);
     };
   }, []);

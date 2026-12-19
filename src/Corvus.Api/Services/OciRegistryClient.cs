@@ -71,7 +71,7 @@ public partial class OciRegistryClient : IOciRegistryClient
             registry = "registry-1.docker.io";
             repository = $"library/{parts[0]}";
         }
-        else if (parts.Length == 2 && !parts[0].Contains('.') && !parts[0].Contains(':'))
+        else if (parts[0] != "localhost" && !parts[0].Contains('.') && !parts[0].Contains(':'))
         {
             // Örn: "portainer/portainer-ce" -> Docker Hub kullanıcı deposu
             registry = "registry-1.docker.io";
@@ -83,7 +83,7 @@ public partial class OciRegistryClient : IOciRegistryClient
             registry = parts[0];
             repository = string.Join('/', parts.Skip(1));
 
-            if (registry.Equals("docker.io", StringComparison.OrdinalIgnoreCase))
+            if (registry is "docker.io" or "index.docker.io" or "registry-1.docker.io")
             {
                 registry = "registry-1.docker.io";
                 if (!repository.Contains('/'))
@@ -157,26 +157,24 @@ public partial class OciRegistryClient : IOciRegistryClient
         }
     }
 
+    private static bool IsDigest(string? value) =>
+        value is { Length: 71 } && value.StartsWith("sha256:", StringComparison.Ordinal) &&
+        value.AsSpan(7).IndexOfAnyExcept("0123456789abcdef") < 0;
+
     private static string? ExtractDigestFromHeaders(HttpResponseMessage response)
     {
-        // 1. Docker-Content-Digest
-        if (response.Headers.TryGetValues("Docker-Content-Digest", out var digests))
+        if (response.Headers.TryGetValues("Docker-Content-Digest", out var headers))
         {
-            var digest = digests.FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(digest))
-            {
-                return digest.Trim('"', ' ');
-            }
+            var values = headers.Take(2).ToArray();
+            if (values.Length != 1) return null;
+            var digest = values[0].Trim();
+            return IsDigest(digest) ? digest : null;
         }
 
-        // 2. ETag fallback (sha256:...)
-        var etag = response.Headers.ETag?.Tag?.Trim('"', ' ');
-        if (!string.IsNullOrWhiteSpace(etag) && etag.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-        {
-            return etag;
-        }
-
-        return null;
+        // Only a strong, explicitly formatted SHA-256 ETag is comparable.
+        if (response.Headers.ETag is not { IsWeak: false } tag) return null;
+        var etag = tag.Tag.Trim('"');
+        return IsDigest(etag) ? etag : null;
     }
 
     public async Task<ContainerImageUpdateInfo> CheckContainerUpdateAsync(
@@ -195,24 +193,33 @@ public partial class OciRegistryClient : IOciRegistryClient
             CheckedAt = DateTime.UtcNow
         };
 
-        // Yerel manifest digest'ını çıkar (RepoDigests genellikle "nginx@sha256:abc..." içerir)
-        string? localDigest = null;
-        if (repoDigests != null && repoDigests.Count > 0)
+        // A config ID and a registry manifest are not comparable.
+        if (imageName.Contains('@') || imageName.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var rd in repoDigests)
-            {
-                int atIdx = rd.IndexOf('@');
-                if (atIdx >= 0)
-                {
-                    localDigest = rd[(atIdx + 1)..];
-                    break;
-                }
-            }
+            var pin = imageName[(imageName.IndexOf('@') + 1)..];
+            if (IsDigest(pin)) result.LocalDigest = pin;
+            else result.Error = "Geçersiz sabit imaj özeti.";
+            return result;
         }
 
-        // RepoDigests yoksa localImageId (sha256:...) fallback
-        localDigest ??= localImageId;
-        result.LocalDigest = localDigest;
+        var digests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reference in repoDigests ?? [])
+        {
+            int at = reference.IndexOf('@');
+            if (at <= 0 || at == reference.Length - 1) continue;
+            string digest = reference[(at + 1)..].Trim();
+            if (!IsDigest(digest)) continue;
+            var candidate = ParseImage(reference[..at]);
+            if (string.Equals(candidate.Registry, parsed.Registry, StringComparison.OrdinalIgnoreCase)
+                && candidate.Repository == parsed.Repository)
+                digests.Add(digest);
+        }
+        if (digests.Count == 0)
+        {
+            result.Error = "Bu depoya ait yerel manifest özeti bulunamadı.";
+            return result;
+        }
+        result.LocalDigest = digests.First();
 
         var remoteDigest = await GetRemoteDigestAsync(imageName, cancellationToken);
         result.RemoteDigest = remoteDigest;
@@ -224,16 +231,8 @@ public partial class OciRegistryClient : IOciRegistryClient
             return result;
         }
 
-        if (string.IsNullOrEmpty(localDigest))
-        {
-            // Yerel digest bilinmiyorsa ve uzak digest varsa güncelleme olabilir varsayımı
-            result.HasUpdate = true;
-            return result;
-        }
-
-        // Temiz karşılaştırma (örn: sha256:... ile sha256:...)
-        bool isMatching = string.Equals(localDigest.Trim(), remoteDigest.Trim(), StringComparison.OrdinalIgnoreCase);
-        result.HasUpdate = !isMatching;
+        result.HasUpdate = !digests.Contains(remoteDigest.Trim());
+        if (!result.HasUpdate) result.LocalDigest = remoteDigest.Trim();
 
         return result;
     }

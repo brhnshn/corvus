@@ -34,7 +34,7 @@ Corvus is an open-source, ultra-low resource consumption service launcher and un
 - Architecture: **Outbound-Only TLS WebSocket Tunnel** (`/agent/connect`), zero inbound listening ports or firewall ingress required on monitored edge nodes
 - Telemetry Collection: Direct high-performance Linux `/proc` filesystem and `/sys` reader (`ProcFsCollector`, zero subshell overhead) for CPU, RAM, Disk partitions, and Network interface throughput
 - Docker Integration: Unix domain socket RPC (`/var/run/docker.sock`) streaming remote container states and executing container management commands (`start`, `stop`, `restart`, `logs`)
-- Linux Systemd Integration: Regex-guarded whitelist unit manager (`SystemdServiceClient`, `journalctl` log streamer)
+- Linux systemd service control and cursor-based journal polling
 
 ### Corvus Central Hub (Backend)
 - Language & Runtime: **C# / .NET 9 Native AOT** (Ahead-Of-Time compiled ELF/PE binary)
@@ -369,8 +369,9 @@ Persistent audit trail and execution history for container rollouts (`019_deploy
 | `GET /api/deployments/{id}` | Auth | **Deployment Record:** Retrieve execution status, discrete step timings, image digests, and accumulated logs |
 | `POST /api/deployments/{id}/cancel` | Admin | **Cancel Deployment:** Gracefully cancel in-progress deployment task |
 | `GET /api/deployments/{id}/stream` | Auth | **Deployment SSE Stream:** Real-time Server-Sent Events stream for progress steps and ANSI log chunks |
-| `GET /api/compose/{projectName}/file` | Admin | **Compose YAML Inspector:** Path-traversal sanitized retrieval of `compose.yaml` file contents |
-| `PUT /api/compose/{projectName}/file` | Admin | **Safe Compose In-Place Editor:** Updates Compose configuration file with automated `.bak` backup and optional stack restart |
+| `GET /api/compose/{projectName}/file` | Admin | Read YAML, optional `.env` and `revision` |
+| `PUT /api/compose/{projectName}/file` | Admin | Save with `expectedRevision` and return the new revision |
+| `POST /api/compose/{projectName}/deploy` | Admin | Apply the saved revision supplied in `If-Match` |
 | `POST /api/hooks/deploy/{token}` | Constant-Time Token | **CI/CD Inbound Deploy Webhook:** Constant-time token verified inbound webhook with synchronous `&wait=true` pipeline gate support |
 | `GET /api/containers/tags` | Auth | List all unique environment tags applied to containers |
 | `PUT /api/containers/{id}/tags` | Admin | Update container environment tags (persisted in SQLite `service_overrides`) |
@@ -414,19 +415,36 @@ Persistent audit trail and execution history for container rollouts (`019_deploy
 | `GET /api/systems/{id}/stream` | Auth | **SSE:** 100ms adaptive high-frequency telemetry stream from in-memory ring buffer |
 | `GET /agent/connect` | Token Auth | **WSS Tunnel:** Bidirectional secure WebSocket tunnel for Corvus Edge Agent |
 | `GET /agent/scripts/install.sh` | Public | Dynamic one-line shell installation script for Linux hosts |
-| `GET /api/systemd/services` | Admin | List whitelist-filtered Linux systemd services with active/sub-state |
-| `POST /api/systemd/services/{name}/start` | Admin | Start specified systemd service unit |
-| `POST /api/systemd/services/{name}/stop` | Admin | Stop specified systemd service unit |
-| `POST /api/systemd/services/{name}/restart` | Admin | Restart specified systemd service unit |
-| `POST /api/systemd/services/{name}/enable` | Admin | Enable systemd service unit at boot |
-| `POST /api/systemd/services/{name}/disable` | Admin | Disable systemd service unit from boot |
-| `GET /api/systemd/services/{name}/logs` | Admin | Stream live `journalctl -u {name} -n 100` execution logs |
+| `GET /api/v1/systems/{id}/systemd` | Auth | List services and their current states |
+| `POST /api/v1/systems/{id}/systemd/{unitName}/action` | Admin | Control a service with a JSON body such as `{"action":"restart"}` |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs` | Admin | Read a snapshot of the last `lines` records (default 100) |
+| `GET /api/v1/systems/{id}/systemd/{unitName}/logs/live` | Admin | Read a journal page and its continuation cursor |
 | `GET /api/alerts/rules` | Auth | List configured metric threshold rules and current firing states |
 | `POST /api/alerts/rules` | Admin | Create a new metric threshold alert rule (CPU, RAM, Disk) |
 | `PUT /api/alerts/rules/{id}` | Admin | Update threshold value, duration, cooldown, or enabled state |
 | `DELETE /api/alerts/rules/{id}` | Admin | Delete a metric threshold rule |
 | `GET /api/activity` | Auth | Retrieve paginated audit trail events (`?page=1&limit=50&category=...`) |
 | `GET /api/activity/stats` | Auth | Summary statistics of audit log events grouped by category |
+
+### systemd and journal access
+
+Use `local` for the Hub or the registered agent ID for a remote system. Include the full unit name, such as `nginx.service`. With authentication enabled, signed-in users can list services. Only admins can read logs, edit Compose projects or send `start`, `stop`, `restart`, `enable` and `disable` actions.
+
+Request `/api/v1/systems/{id}/systemd/{unitName}/logs/live?lines=100` without a cursor. Pass the returned `cursor` as a URL-encoded query parameter on the next request. **Follow live** waits two seconds after each response and keeps repeated entries. HTTP 410 means the previous record could not be matched. Restart without a cursor. If an older agent returns 501, use the `/logs` snapshot and refresh manually.
+
+For local service listing, actions and snapshots, the shorter `/api/v1/systems/systemd` prefix also works. Live pages contain `unit`, `logs` and an optional `cursor`. An empty continuation page retains the cursor. A page holds up to 500 entries and 128 Ki characters. The Hub allows eight simultaneous journal reads and returns 429 when busy. Closing the window stops new requests. A dispatched remote read may still finish.
+
+### Remote Compose
+
+Set the `X-System-Id` header or `systemId` query parameter to the agent ID or `local-host` on every request. Blank or conflicting targets return 400. Omitting both selects the local Hub for legacy clients. A failed remote request never redirects to the Hub. Both `/api/compose` and `/api/v1/compose` work.
+
+The Linux agent accepts only existing `stacks/<project>/compose.yaml` projects beside the agent executable and their optional `.env`. At least one container must exist. All containers with the same project name must identify that directory and single file in their Docker labels. External projects, multiple Compose files and symbolic links in the managed paths are rejected.
+
+Use the revision from the selected node for `expectedRevision` and the new revision from the save response for `If-Match`. A 409 indicates a revision conflict or a project the agent could not verify. Check the target, project labels and files, then reload. A 501 means the agent lacks managed Compose support. Upgrade it before editing. An offline agent returns 503.
+
+Remote saves accept up to 128 KiB of combined UTF-8 YAML and environment data. Send `content`, `expectedRevision` and optionally `envContent`. Omitting `envContent` or passing `null` preserves the existing file. Leave `restartStack` false. Apply separately via `/deploy`. If the result is uncertain (502), check the target before retrying.
+
+**Runtime requirements.** Default images do not guarantee the required CLI tools or host access. The selected host needs `systemctl` and system bus access for service management, plus `journalctl` and journal read permissions for logs. Applying Compose requires Docker access, the Docker CLI with the Compose plugin and writable project files.
 
 ---
 
@@ -497,8 +515,8 @@ Persistent audit trail and execution history for container rollouts (`019_deploy
 - [x] Two-Tier Multi-Node Metrics Retention (`MetricsBatchFlusherBackgroundService`, `MetricsRetentionWorker`)
 - [x] System Watchdog Service (`SystemWatchdogService`) for agent heartbeat tracking and automatic state degradation
 - [x] 3-Tier Role-Based Access Control (`admin`, `operator`, `viewer`) and `CorvusAuthFilter` endpoint authorization
-- [x] Linux Systemd Service Management with regex-guarded validation and live `journalctl` log streaming
-- [x] Visual Compose YAML & `.env` Editor with TAB key indentation detection, streamed deployment, and automated `.bak` backups
+- [x] Local and remote systemd controls and journal polling
+- [x] Compose YAML and `.env` editor with revision checks and `.bak` backups
 - [x] Metric Threshold Alerting Engine (`014_alert_rules.sql`, `ThresholdEvaluatorService`) with multi-channel dispatch
 - [x] Structured Event Audit Trail (`015_activity_logs.sql`, `/activity`)
 - [x] Universal Command Palette (`Ctrl+K`) with zero-dependency fuzzy search (`fuzzySearch.ts`)

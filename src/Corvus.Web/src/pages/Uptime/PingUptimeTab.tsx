@@ -27,7 +27,10 @@ export const PingUptimeTab: React.FC<PingUptimeTabProps> = ({
 }) => {
   const { t } = useI18n();
   const [range, setRange] = useState<'24h' | '7d' | '30d'>('7d');
-  const [checks, setChecks] = useState<UptimeCheckItem[]>([]);
+  const [{ checks, totalChecks, upChecks }, setSummary] = useState({
+    checks: [] as UptimeCheckItem[], totalChecks: 0, upChecks: 0
+  });
+  const requestId = React.useRef(0);
   const [loadingChecks, setLoadingChecks] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'healthy' | 'down'>('all');
@@ -49,14 +52,15 @@ export const PingUptimeTab: React.FC<PingUptimeTabProps> = ({
   const isMountedRef = React.useRef(true);
 
   const loadChecks = React.useCallback(async (serviceId: string, currentRange: string) => {
+    const current = ++requestId.current;
     if (!serviceId) {
-      if (isMountedRef.current) setChecks([]);
+      if (isMountedRef.current) setSummary({ checks: [], totalChecks: 0, upChecks: 0 });
       return;
     }
     if (isMountedRef.current) setLoadingChecks(true);
     try {
-      const data = await api.getUptimeChecks(serviceId, currentRange);
-      if (isMountedRef.current) setChecks(data);
+      const data = await api.getUptimeSummary(serviceId, currentRange);
+      if (isMountedRef.current && current === requestId.current) setSummary(data);
     } catch (err: unknown) {
       if (isMountedRef.current) console.error('Uptime kontrolleri yüklenemedi:', err);
     } finally {
@@ -66,11 +70,11 @@ export const PingUptimeTab: React.FC<PingUptimeTabProps> = ({
 
   const loadCurrentChecks = React.useCallback(() => {
     if (selectedServiceIdResolved) {
-      loadChecks(selectedServiceIdResolved, range);
+      return loadChecks(selectedServiceIdResolved, range);
     }
   }, [selectedServiceIdResolved, range, loadChecks]);
 
-  useLoadEffect(loadCurrentChecks);
+  useLoadEffect(loadCurrentChecks, true);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -180,7 +184,7 @@ export const PingUptimeTab: React.FC<PingUptimeTabProps> = ({
                       onClick={() => setRange(r)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                         range === r
-                          ? 'bg-white text-black font-semibold shadow-xs'
+                          ? 'bg-cloud-200 text-[var(--on-action)] font-semibold shadow-xs'
                           : 'text-white/60 hover:text-white'
                       }`}
                     >
@@ -197,6 +201,8 @@ export const PingUptimeTab: React.FC<PingUptimeTabProps> = ({
                   <UptimeStatsCards
                     selectedService={selectedService}
                     checks={checks}
+                    totalCount={totalChecks}
+                    upCount={upChecks}
                     rangeLabel={rangeLabels[range]}
                     onEditService={setEditingService}
                     onDisableUptime={setDisablingService}

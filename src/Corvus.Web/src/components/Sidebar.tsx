@@ -6,7 +6,7 @@ import { useSidebarResize } from './sidebar/useSidebarResize';
 import { SidebarNav } from './sidebar/SidebarNav';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 
-export type PageId = 'dashboard' | 'services' | 'containers' | 'deployments' | 'systems' | 'metrics' | 'uptime' | 'activity' | 'settings' | 'profile';
+export type PageId = 'dashboard' | 'services' | 'containers' | 'deployments' | 'systems' | 'metrics' | 'uptime' | 'activity' | 'settings' | 'terminal' | 'system' | 'backups' | 'automation' | 'files' | 'profile';
 
 export interface SidebarProps {
   currentPage: PageId;
@@ -59,9 +59,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 (e.target as HTMLElement).style.display = 'none';
               }}
             />
-            <span>CORVUS</span>
+            <span>Corvus</span>
           </div>
-          <span className="mono text-[11px] text-[var(--text-muted)]">AOT</span>
         </div>
 
         {/* Command Palette Trigger */}

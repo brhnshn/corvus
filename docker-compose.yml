@@ -4,7 +4,7 @@ services:
     container_name: corvus
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${CORVUS_BIND_ADDRESS:-127.0.0.1}:8090:8090"
     environment:
       - CORVUS_PORT=8090
       - CORVUS_DATA_DIR=/data
@@ -21,8 +21,8 @@ services:
         max-file: "3"
     volumes:
       # Docker socket mount:
-      # Use '/var/run/docker.sock:/var/run/docker.sock:ro' for read-only monitoring.
-      # Mount as read-write to enable container lifecycle controls (Start, Stop, Pause, Restart).
+      # A :ro bind still permits write operations through the Docker API.
+      # Restrict API calls through a policy-enforcing proxy for monitoring.
       - /var/run/docker.sock:/var/run/docker.sock
       # Persistent SQLite database volume
       - corvus-data:/data

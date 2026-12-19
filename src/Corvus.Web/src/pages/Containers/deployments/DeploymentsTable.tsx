@@ -4,7 +4,7 @@ import type { DeploymentRecord } from '../../../types/deployments';
 import { Pill } from '../../../components/ui/Pill';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
-import { DeploymentTerminalLog } from './DeploymentTerminalLog';
+import { DeploymentLogDetails } from './DeploymentLogDetails';
 import { formatRelativeTime } from '../../../utils/format';
 import { 
   GitBranch, 
@@ -106,7 +106,7 @@ export const DeploymentsTable: React.FC<DeploymentsTableProps> = ({
                   <td className="py-3 px-3 text-[var(--text-secondary)] whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       {d.triggerType === 'webhook_github' ? (
-                        <GitBranch className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        <GitBranch className="w-3.5 h-3.5 text-cloud-200 shrink-0" />
                       ) : (
                         <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       )}
@@ -133,7 +133,6 @@ export const DeploymentsTable: React.FC<DeploymentsTableProps> = ({
                     {formatRelativeTime(d.createdAt)}
                   </td>
                   <td className="py-3 px-3 text-right whitespace-nowrap">
-                    {d.logOutput && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -142,7 +141,6 @@ export const DeploymentsTable: React.FC<DeploymentsTableProps> = ({
                       >
                         {t('deployments.viewLogsBtn')}
                       </Button>
-                    )}
                   </td>
                 </tr>
               );
@@ -158,7 +156,7 @@ export const DeploymentsTable: React.FC<DeploymentsTableProps> = ({
           onClose={() => setSelectedLogRecord(null)}
           title={
             <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-indigo-400" />
+              <Terminal className="w-4 h-4 text-cloud-200" />
               <span>
                 {t('deployments.logDrawerTitle', { id: selectedLogRecord.id.substring(0, 8) })}
               </span>
@@ -174,10 +172,7 @@ export const DeploymentsTable: React.FC<DeploymentsTableProps> = ({
           maxWidth="max-w-3xl"
         >
           <div className="flex flex-col gap-3">
-            <DeploymentTerminalLog
-              logs={(selectedLogRecord.logOutput || '').split('\n').filter(Boolean)}
-              isStreaming={false}
-              heightClass="h-[400px]"
+            <DeploymentLogDetails key={selectedLogRecord.id} id={selectedLogRecord.id} heightClass="h-[400px]"
             />
             <div className="flex justify-end pt-2 border-t border-[var(--border-subtle)]">
               <Button

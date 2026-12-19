@@ -25,6 +25,10 @@ export const ServicesGroupedGrid: React.FC<ServicesGroupedGridProps> = ({
   onEdit,
   onSelectTag
 }) => {
+  const positions = React.useMemo(
+    () => new Map(services.map((service, index) => [service.id, index])),
+    [services]
+  );
   const {
     groups,
     collapsed,
@@ -62,7 +66,7 @@ export const ServicesGroupedGrid: React.FC<ServicesGroupedGridProps> = ({
                 <ServiceCard
                   key={service.id}
                   service={service}
-                  globalIndex={services.findIndex((s) => s.id === service.id)}
+                  globalIndex={positions.get(service.id) ?? -1}
                   totalServices={services.length}
                   isDragging={draggingId === service.id}
                   reordering={reordering}

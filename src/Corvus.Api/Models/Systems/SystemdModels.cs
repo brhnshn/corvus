@@ -36,4 +36,7 @@ public class SystemdLogsDto
 
     [JsonPropertyName("logs")]
     public List<string> Logs { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Cursor { get; set; }
 }

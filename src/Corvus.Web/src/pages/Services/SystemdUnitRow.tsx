@@ -9,6 +9,7 @@ import { formatBytes } from '../../utils/format';
 interface SystemdUnitRowProps {
   unit: SystemdUnitDto;
   isAdmin: boolean;
+  canReadLogs: boolean;
   isBusy: boolean;
   onOpenLogs: (unitName: string) => void;
   onRequestConfirm: (unitName: string, action: 'restart' | 'stop') => void;
@@ -18,6 +19,7 @@ interface SystemdUnitRowProps {
 export const SystemdUnitRow: React.FC<SystemdUnitRowProps> = ({
   unit: u,
   isAdmin,
+  canReadLogs,
   isBusy,
   onOpenLogs,
   onRequestConfirm,
@@ -76,7 +78,8 @@ export const SystemdUnitRow: React.FC<SystemdUnitRowProps> = ({
             variant="ghost"
             size="sm"
             onClick={() => onOpenLogs(u.name)}
-            title={t('services.systemdViewLogs')}
+            disabled={!canReadLogs}
+            title={t(canReadLogs ? 'services.systemdViewLogs' : 'services.systemdViewerDisabled')}
             icon={<Terminal className="w-3.5 h-3.5" />}
           />
 
